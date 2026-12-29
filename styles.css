@@ -49,7 +49,6 @@ body {
 }
 
 #spectrum-group.hidden,
-#pivot-group.hidden,
 #integrity-chip.hidden,
 #next-phase-btn.hidden,
 #sandbox-btn.hidden,
@@ -555,50 +554,6 @@ kbd {
   border-color: rgba(232, 77, 61, 0.55);
 }
 
-/* Phase 4 Gimbal Pivot Steering Control */
-.pivot-group {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 112px;
-  padding: 5px 11px;
-  border-radius: 12px;
-  background: rgba(226, 219, 206, 0.56);
-  border: 1px solid var(--border);
-}
-
-.pivot-lbl {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  display: flex;
-  justify-content: space-between;
-}
-
-.pivot-lbl strong {
-  color: var(--celadon-dark);
-  font-variant-numeric: tabular-nums;
-}
-
-.pivot-slider {
-  width: 100%;
-  appearance: none;
-  -webkit-appearance: none;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(79, 119, 114, 0.25);
-  cursor: pointer;
-}
-
-.pivot-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #fff9eb;
-  border: 2.5px solid var(--celadon-dark);
-}
-
 /* Phase 3 Colour Spectrum Selector */
 .spectrum-group {
   display: flex;
@@ -632,9 +587,17 @@ kbd {
   border-radius: 50%;
 }
 
-.phase-gem.cyan .gem-dot { background: #49d4e3; }
-.phase-gem.amber .gem-dot { background: #f5a631; }
-.phase-gem.red .gem-dot { background: #e84d3d; }
+.phase-gem.cyan .gem-dot {
+  background: #49d4e3;
+}
+
+.phase-gem.amber .gem-dot {
+  background: #f5a631;
+}
+
+.phase-gem.red .gem-dot {
+  background: #e84d3d;
+}
 
 .phase-gem:hover {
   transform: translateY(-1px);
@@ -663,33 +626,65 @@ kbd {
 }
 
 /* Colour-coded threshold bands, barrier ticks & status pills */
-.threshold-band.col-cyan { background: rgba(73, 212, 227, 0.34); border-color: #1ea6b6; }
-.threshold-band.col-amber { background: rgba(245, 166, 49, 0.34); border-color: #d98814; }
-.threshold-band.col-red { background: rgba(232, 77, 61, 0.32); border-color: #cf3626; }
+.threshold-band.col-cyan {
+  background: rgba(73, 212, 227, 0.34);
+  border-color: #1ea6b6;
+}
+
+.threshold-band.col-amber {
+  background: rgba(245, 166, 49, 0.34);
+  border-color: #d98814;
+}
+
+.threshold-band.col-red {
+  background: rgba(232, 77, 61, 0.32);
+  border-color: #cf3626;
+}
 
 .barrier-tick.col-cyan {
   background: linear-gradient(180deg, #bff7ff, #1ca6b5);
   border-color: #136e7d;
   box-shadow: 0 0 8px rgba(73, 212, 227, 0.55);
 }
+
 .barrier-tick.col-amber {
   background: linear-gradient(180deg, #ffe8a8, #d98814);
   border-color: #995308;
   box-shadow: 0 0 8px rgba(245, 166, 49, 0.55);
 }
+
 .barrier-tick.col-red {
   background: linear-gradient(180deg, #ffc4ba, #d43828);
   border-color: #8a1e16;
   box-shadow: 0 0 8px rgba(232, 77, 61, 0.55);
 }
 
-.target-lbl.col-cyan { color: #136e7d; }
-.target-lbl.col-amber { color: #8f5008; }
-.target-lbl.col-red { color: #8a1e16; }
+.target-lbl.col-cyan {
+  color: #136e7d;
+}
 
-.zone-badge.zone-phase-cyan { color: #0e5a66; background: rgba(73, 212, 227, 0.24); }
-.zone-badge.zone-phase-amber { color: #7d4504; background: rgba(245, 166, 49, 0.28); }
-.zone-badge.zone-phase-red { color: #781710; background: rgba(232, 77, 61, 0.24); }
+.target-lbl.col-amber {
+  color: #8f5008;
+}
+
+.target-lbl.col-red {
+  color: #8a1e16;
+}
+
+.zone-badge.zone-phase-cyan {
+  color: #0e5a66;
+  background: rgba(73, 212, 227, 0.24);
+}
+
+.zone-badge.zone-phase-amber {
+  color: #7d4504;
+  background: rgba(245, 166, 49, 0.28);
+}
+
+.zone-badge.zone-phase-red {
+  color: #781710;
+  background: rgba(232, 77, 61, 0.24);
+}
 
 .control-dock {
   pointer-events: auto;
@@ -907,8 +902,15 @@ kbd {
 }
 
 @keyframes pulseReady {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.04);
+  }
 }
 
 .key-hints {
@@ -929,13 +931,16 @@ kbd {
     gap: 10px;
     padding: 12px 14px;
   }
+
   .key-hints {
     display: none;
   }
+
   .steps-card {
     font-size: 11px;
     padding: 9px 12px;
   }
+
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
   }

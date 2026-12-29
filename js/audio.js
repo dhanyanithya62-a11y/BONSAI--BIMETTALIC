@@ -321,26 +321,6 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
-   * Soft wooden bark tap when the strip brushes a bonsai branch obstacle.
-   */
-  function playBranchHit() {
-    ensureInit();
-    if (!ready || !ctx || muted) return;
-    const now = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(165, now);
-    o.frequency.exponentialRampToValueAtTime(76, now + 0.09);
-    g.gain.setValueAtTime(0.14, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
-    o.connect(g);
-    g.connect(masterGain);
-    o.start(now);
-    o.stop(now + 0.13);
-  }
-
-  /**
    * Gentle reset chime when unlatching or replaying.
    */
   function playUnlatch() {
@@ -370,7 +350,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     playBarrierBump,
     playPhaseShift,
     playMismatchBump,
-    playBranchHit,
     playLatchSnap,
     playUnlatch,
   };

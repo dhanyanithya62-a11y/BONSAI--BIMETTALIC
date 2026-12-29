@@ -34,14 +34,9 @@ window.BonsaiGame = window.BonsaiGame || {};
     const targetGeos = P.getPhaseTargetsGeometry(phase);
     const activeIdx = P.getActiveTargetIndex(phase, state.activated);
     const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
-    const baseAngle = phase.hasPivot ? state.displayPivot : C.STRIP_BASE_ANGLE;
-    const stripGeo = P.sampleStripGeometry(state.displayTemp, C.STRIP_SEGMENTS, baseAngle);
+    const stripGeo = P.sampleStripGeometry(state.displayTemp);
     const heat = P.heatRatio(state.displayTemp);
-    const zone = activeTarget
-      ? phase.hasPivot
-        ? (Math.hypot(stripGeo.tip.x - phase.goalPos.x, stripGeo.tip.y - phase.goalPos.y) <= phase.goalPos.radius ? 'threshold' : 'cool')
-        : P.getZoneForTarget(state.displayTemp, activeTarget)
-      : 'complete';
+    const zone = activeTarget ? P.getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
     const overallGlow = Math.max(state.lanternGlow, state.sideLanternGlow * 0.55);
 
     ctx.save();
@@ -68,14 +63,9 @@ window.BonsaiGame = window.BonsaiGame || {};
       time,
       phase.hasSpectrum ? C.THERMAL_PHASES[state.thermalPhase] : null
     );
-    drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone, baseAngle);
-    drawStripAnchorPedestal(ctx, heat, phase.hasPivot ? baseAngle : null);
+    drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone);
+    drawStripAnchorPedestal(ctx, heat);
     drawHeatWisps(ctx, state.particles.heatWisps);
-
-    // Draw bonsai branch obstacles (Phase 4) with subtle bark depth
-    if (phase.branchObstacles && phase.branchObstacles.length) {
-      drawBranchObstacles(ctx, phase.branchObstacles, state, time);
-    }
 
     // Draw target pedestals behind the bimetallic strip
     for (let i = 0; i < targetGeos.length; i++) {
@@ -952,41 +942,21 @@ window.BonsaiGame = window.BonsaiGame || {};
   /* =====================================================================
    * 7. THEORETICAL CURVATURE ARC GUIDE & TARGET SEGMENTS
    * ===================================================================== */
-  function drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone, baseAngle) {
+  function drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone) {
     ctx.save();
 
-    // Full swept trajectory curve (T_MIN -> T_MAX) at live pivot angle
-    ctx.strokeStyle = phase.hasPivot ? 'rgba(72, 92, 86, 0.34)' : 'rgba(72, 92, 86, 0.24)';
+    // Full swept trajectory curve (T_MIN -> T_MAX)
+    ctx.strokeStyle = 'rgba(72, 92, 86, 0.24)';
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 7]);
     ctx.beginPath();
     for (let t = C.T_MIN; t <= C.T_MAX; t += 2) {
-      const p = P.tipAtTemp(t, baseAngle);
+      const p = P.tipAtTemp(t);
       if (t === C.T_MIN) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
     }
     ctx.stroke();
     ctx.setLineDash([]);
-
-    // In Phase 4, render a clean circular target ring at the fixed Latch goal
-    if (phase.hasPivot) {
-      const g = phase.goalPos;
-      const done = Boolean(state.activated[0]);
-      ctx.strokeStyle = done ? '#6da65f' : zone === 'threshold' ? '#f2ab35' : 'rgba(218, 152, 52, 0.55)';
-      ctx.lineWidth = done || zone === 'threshold' ? 4 : 2.5;
-      ctx.setLineDash(done ? [] : [6, 5]);
-      ctx.beginPath();
-      ctx.arc(g.x, g.y, g.radius, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = done ? '#3f6e34' : '#8c5611';
-      ctx.textAlign = 'center';
-      ctx.fillText('GUIDE TIP HERE', g.x + 8, g.y - 44);
-      ctx.restore();
-      return;
-    }
 
     // Highlight each target's threshold arc band
     for (let i = 0; i < targetGeos.length; i++) {
@@ -1059,50 +1029,35 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 8. BRASS STRIP ANCHOR PEDESTAL (Static or Pivoting Gimbal in Phase 4)
+   * 8. BRASS STRIP ANCHOR PEDESTAL
    * ===================================================================== */
-  function drawStripAnchorPedestal(ctx, heat, pivotAngle) {
+  function drawStripAnchorPedestal(ctx, heat) {
     const ax = C.STRIP_ANCHOR.x;
     const ay = C.STRIP_ANCHOR.y;
 
     ctx.save();
-    // Base column
     ctx.fillStyle = '#3d4c4b';
     ctx.beginPath();
     ctx.roundRect(ax - 38, ay + 12, 48, 52, 6);
     ctx.fill();
 
-    // Subtle brass protractor arc behind gimbal mount in Phase 4
-    if (pivotAngle !== null) {
-      ctx.strokeStyle = 'rgba(186, 128, 48, 0.45)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(ax, ay, 42, C.PIVOT_MIN, C.PIVOT_MAX);
-      ctx.stroke();
-    }
-
-    // Rotate the clamp head itself when Phase 4 gimbal pivot is active!
-    ctx.save();
-    ctx.translate(ax, ay);
-    if (pivotAngle !== null) ctx.rotate(pivotAngle - C.STRIP_BASE_ANGLE);
-
-    const g = ctx.createLinearGradient(-44, -22, 10, 24);
+    const g = ctx.createLinearGradient(ax - 44, ay - 22, ax + 10, ay + 24);
     g.addColorStop(0, '#e3b56a');
     g.addColorStop(0.5, '#b8823c');
     g.addColorStop(1, '#7d5424');
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.roundRect(-44, -24, 54, 48, 8);
+    ctx.roundRect(ax - 44, ay - 24, 54, 48, 8);
     ctx.fill();
 
     ctx.fillStyle = '#ece6d8';
-    ctx.fillRect(-46, 18, 58, 7);
+    ctx.fillRect(ax - 46, ay + 18, 58, 7);
 
     const boltCoords = [
-      { x: -28, y: -11 },
-      { x: -28, y: 10 },
-      { x: -6, y: -11 },
-      { x: -6, y: 10 },
+      { x: ax - 28, y: ay - 11 },
+      { x: ax - 28, y: ay + 10 },
+      { x: ax - 6, y: ay - 11 },
+      { x: ax - 6, y: ay + 10 },
     ];
     for (let i = 0; i < boltCoords.length; i++) {
       const b = boltCoords[i];
@@ -1116,116 +1071,10 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.fill();
     }
 
-    // Center gimbal pivot pin
-    if (pivotAngle !== null) {
-      ctx.fillStyle = '#382a1a';
-      ctx.beginPath();
-      ctx.arc(-17, 0, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f7d68d';
-      ctx.beginPath();
-      ctx.arc(-17, 0, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
     ctx.fillStyle = heat > 0.08 ? lerpColor('#f2a944', '#ff542e', Math.max(0, heat - 0.55) * 2) : '#5b6966';
     ctx.beginPath();
     ctx.arc(ax - 17, ay + 40, 5, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.restore();
-  }
-
-  /* =====================================================================
-   * 8B. BONSAI BRANCH OBSTACLES (Phase 4 — Living Obstacles + Collision Ring)
-   * ===================================================================== */
-  function drawBranchObstacles(ctx, branches, state, time) {
-    ctx.save();
-    for (let i = 0; i < branches.length; i++) {
-      const b = branches[i];
-      const hitPulse = state.branchHit && state.branchHit.branchId === b.id ? state.branchHitPulse : 0;
-
-      // Supporting wooden twig stem reaching organically inward from canopy/terrace
-      if (b.stem && b.stem.length >= 2) {
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        for (let k = 0; k < b.stem.length - 1; k++) {
-          const p0 = b.stem[k];
-          const p1 = b.stem[k + 1];
-          ctx.strokeStyle = '#4c3626';
-          ctx.lineWidth = 10 - k * 2.2;
-          ctx.beginPath();
-          ctx.moveTo(p0.x, p0.y);
-          ctx.lineTo(p1.x, p1.y);
-          ctx.stroke();
-
-          ctx.strokeStyle = '#73543b';
-          ctx.lineWidth = 4 - k * 0.8;
-          ctx.beginPath();
-          ctx.moveTo(p0.x - 1, p0.y - 1.5);
-          ctx.lineTo(p1.x - 1, p1.y - 1.5);
-          ctx.stroke();
-        }
-      }
-
-      // Subtle collision boundary aura ring (lights coral-amber on branch hit!)
-      ctx.strokeStyle = hitPulse > 0.05
-        ? `rgba(232, 92, 56, ${0.45 + hitPulse * 0.5})`
-        : 'rgba(130, 92, 52, 0.28)';
-      ctx.lineWidth = hitPulse > 0.05 ? 3 : 1.5;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r + 3 + hitPulse * 4, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Gnarled bonsai knot foliage obstacle body
-      ctx.fillStyle = '#335235';
-      ctx.beginPath();
-      ctx.arc(b.x, b.y + 2, b.r, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#537d48';
-      ctx.beginPath();
-      ctx.arc(b.x - 2, b.y - 2, b.r * 0.82, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#84ad64';
-      ctx.beginPath();
-      ctx.arc(b.x - 5, b.y - 6, b.r * 0.48, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Tiny decorative cherry blossom buds
-      if (b.buds) {
-        for (let m = 0; m < b.buds.length; m++) {
-          const bud = b.buds[m];
-          ctx.fillStyle = hitPulse > 0.1 ? '#ffd8d8' : '#f7d0d6';
-          ctx.beginPath();
-          ctx.arc(bud.x, bud.y, 4.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Subtle bark highlight flash on direct collision
-      if (hitPulse > 0.05) {
-        ctx.fillStyle = `rgba(255, 196, 128, ${0.35 * hitPulse})`;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r + 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Crisp contact marker right at the exact collision point!
-    if (state.branchHit && state.branchHitPulse > 0.04) {
-      const h = state.branchHit;
-      const pulse = 1 + (1 - state.branchHitPulse) * 1.4;
-      ctx.strokeStyle = `rgba(242, 102, 58, ${state.branchHitPulse})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(h.x, h.y, 9 * pulse, 0, Math.PI * 2);
-      ctx.stroke();
-    }
 
     ctx.restore();
   }
@@ -1763,13 +1612,11 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const text = phaseId === 4
-      ? 'W/S Bend · A/D Pivot Around!'
-      : phaseId === 3
-        ? 'Match CYAN (Z) & Warm ↑'
-        : phaseId === 2
-          ? 'Warm to ① (44–54°C) First'
-          : 'Hold W / ↑ or Drag Tip ↑';
+    const text = phaseId === 3
+      ? 'Match CYAN (Z) & Warm ↑'
+      : phaseId === 2
+        ? 'Warm to ① (44–54°C) First'
+        : 'Hold W / ↑ or Drag Tip ↑';
     ctx.fillText(text, tip.x - 117, tip.y - 40 + bob * 0.35);
     ctx.restore();
   }
