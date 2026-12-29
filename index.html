@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bonsai Bimetallic — Phase 3: Colour Gate</title>
+  <title>Bonsai Bimetallic — Phase 4: Branch Crossing</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -17,20 +17,21 @@
         <h1 class="game-title">Bonsai Bimetallic</h1>
         <p class="subtitle">
           Bend a single brass-and-invar strip across the sunlit terrace.
-          Match <strong>Cyan</strong>, <strong>Amber</strong>, and <strong>Red</strong> thermal phases in Phase 3 to open each barrier and avoid incorrect contact.
+          Explore all four phases — from first bend and amber gates to colour spectrums and guiding the strip around bonsai branches.
         </p>
 
         <div class="feature-pills">
-          <span class="pill-cyan">Cyan Gate</span>
-          <span class="pill-amber">Amber Gate</span>
-          <span class="pill-red">Red Gate</span>
-          <span>3 Integrity Seals</span>
+          <span>Bonsai Branches</span>
+          <span>Live Collision</span>
+          <span>Gimbal Pivot</span>
+          <span>Phases 1–4</span>
         </div>
 
         <div class="title-actions">
           <button id="start-p1-btn" class="secondary-btn compact" type="button">1 · First Bend</button>
           <button id="start-p2-btn" class="secondary-btn compact" type="button">2 · Dual Circuit</button>
-          <button id="start-p3-btn" class="primary-btn" type="button">Play Phase 3 · Colour Gate</button>
+          <button id="start-p3-btn" class="secondary-btn compact" type="button">3 · Colour Gate</button>
+          <button id="start-p4-btn" class="primary-btn" type="button">Play Phase 4 · Branch Crossing</button>
         </div>
       </div>
     </section>
@@ -51,7 +52,8 @@
           <div class="phase-switch" aria-label="Select phase">
             <button id="nav-p1" class="switch-btn" type="button" title="Phase 1: First Bend (1)">1</button>
             <button id="nav-p2" class="switch-btn" type="button" title="Phase 2: Dual Circuit (2)">2</button>
-            <button id="nav-p3" class="switch-btn active" type="button" title="Phase 3: Colour Gate (3)">3</button>
+            <button id="nav-p3" class="switch-btn" type="button" title="Phase 3: Colour Gate (3)">3</button>
+            <button id="nav-p4" class="switch-btn active" type="button" title="Phase 4: Branch Crossing (4)">4</button>
           </div>
         </div>
 
@@ -108,6 +110,21 @@
           <button id="phase-red-btn" class="phase-gem red" type="button" title="Red thermal phase (C)">
             <span class="gem-dot"></span>C
           </button>
+        </div>
+
+        <!-- Gimbal Pivot Angle Control (Visible in Phase 4) -->
+        <div id="pivot-group" class="pivot-group hidden" aria-label="Root pivot angle control">
+          <span class="pivot-lbl">Pivot <strong id="pivot-readout">0°</strong></span>
+          <input
+            id="pivot-slider"
+            class="pivot-slider"
+            type="range"
+            min="-16"
+            max="19.5"
+            step="0.5"
+            value="3.4"
+            aria-label="Strip gimbal pivot angle"
+          />
         </div>
 
         <div class="slider-group">

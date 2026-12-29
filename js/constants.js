@@ -32,7 +32,12 @@ window.BonsaiGame.CONSTANTS = {
   SPRING_STIFFNESS: 120,   // Subtle mechanical flex oscillation stiffness
   SPRING_DAMPING: 14,      // Damping for crisp settling (slightly underdamped)
 
-  // Real bimetallic strip parameters (Brass bottom/outer + Invar top/inner)
+  // Gimbal pivot steering limits for Phase 4 (radians around base launch angle)
+  PIVOT_MIN: -0.28,
+  PIVOT_MAX: 0.34,
+  PIVOT_DEFAULT: 0.06,
+  PIVOT_SLEW_RATE: 0.72,    // rad/s while holding A/D or ←/→
+  PIVOT_SLEW_FINE: 0.28,    // rad/s while holding Shift
   ALPHA_BRASS: 19.0e-6,    // /°C (high expansion)
   ALPHA_INVAR: 1.2e-6,     // /°C (low expansion)
   STRIP_ANCHOR: { x: 490, y: 448 },
@@ -293,6 +298,90 @@ window.BonsaiGame.CONSTANTS = {
       lanternMainPos: { x: 1044, y: 332 },
       completeTitle: 'Spectrum Harmonized',
       lessonNote: 'Matching each barrier’s <strong>thermal phase</strong> — <strong>Cyan</strong>, <strong>Amber</strong>, then <strong>Red</strong> — let the strip pass cleanly without triggering barrier recoil.',
+    },
+    4: {
+      id: 4,
+      code: 'PHASE 4',
+      name: 'Branch Crossing',
+      place: 'Bonsai Terrace',
+      description: 'Guide the bimetallic strip around overhanging bonsai branch obstacles using both thermal bend and gimbal pivot.',
+      pills: ['Bonsai Branch Obstacles', 'Live Collision Detection', 'Guide Around Branches'],
+      holdDuration: 0.75,
+      hasPivot: true,
+      goalPos: { x: 706, y: 292, radius: 28 },
+      targets: [
+        {
+          id: 'branch-goal',
+          num: '★',
+          label: 'Upper Latch',
+          low: 48,
+          center: 73,
+          high: 108,
+          nearLow: 38,
+          nearHigh: 115,
+          requiresIndex: null,
+          lantern: 'main',
+          worldPos: { x: 706, y: 292 },
+          labelOffset: { x: 34, y: -6, align: 'left' },
+          bannerOffset: { x: 10, y: -44 },
+          bannerText: 'GUIDE TIP HERE',
+        },
+      ],
+      barriers: [],
+      branchObstacles: [
+        {
+          id: 'b1-lower',
+          label: 'Lower Twig',
+          x: 724,
+          y: 386,
+          r: 20,
+          stem: [
+            { x: 836, y: 492 },
+            { x: 786, y: 432 },
+            { x: 724, y: 386 },
+          ],
+          buds: [
+            { x: 712, y: 374 },
+            { x: 738, y: 376 },
+          ],
+        },
+        {
+          id: 'b2-upper',
+          label: 'Canopy Sprig',
+          x: 654,
+          y: 306,
+          r: 19,
+          stem: [
+            { x: 404, y: 274 },
+            { x: 528, y: 288 },
+            { x: 654, y: 306 },
+          ],
+          buds: [
+            { x: 644, y: 294 },
+            { x: 664, y: 296 },
+          ],
+        },
+        {
+          id: 'b3-right',
+          label: 'Side Branch',
+          x: 772,
+          y: 344,
+          r: 18,
+          stem: [
+            { x: 874, y: 388 },
+            { x: 822, y: 364 },
+            { x: 772, y: 344 },
+          ],
+          buds: [
+            { x: 764, y: 332 },
+            { x: 784, y: 335 },
+          ],
+        },
+      ],
+      showSideLantern: false,
+      lanternMainPos: { x: 985, y: 318 },
+      completeTitle: 'Path Through the Canopy',
+      lessonNote: 'Combining <strong>thermal bending</strong> (<kbd>W</kbd>/<kbd>S</kbd>) with <strong>root pivoting</strong> (<kbd>A</kbd>/<kbd>D</kbd>) guides a single bimetallic strip cleanly around living obstacles.',
     },
   },
 

@@ -15,10 +15,10 @@ window.BonsaiGame = window.BonsaiGame || {};
     return -C.CURVATURE_GAIN * (temp - C.T_AMBIENT);
   }
 
-  function sampleArcPoint(s, kappa) {
+  function sampleArcPoint(s, kappa, baseAngle) {
     const x0 = C.STRIP_ANCHOR.x;
     const y0 = C.STRIP_ANCHOR.y;
-    const t0 = C.STRIP_BASE_ANGLE;
+    const t0 = baseAngle !== undefined ? baseAngle : C.STRIP_BASE_ANGLE;
     const theta = t0 + kappa * s;
 
     if (Math.abs(kappa) < 1e-6) {
@@ -42,18 +42,18 @@ window.BonsaiGame = window.BonsaiGame || {};
     };
   }
 
-  function tipAtTemp(temp) {
-    return sampleArcPoint(C.STRIP_LENGTH, curvatureAtTemp(temp));
+  function tipAtTemp(temp, baseAngle) {
+    return sampleArcPoint(C.STRIP_LENGTH, curvatureAtTemp(temp), baseAngle);
   }
 
-  function sampleStripGeometry(temp, segs) {
+  function sampleStripGeometry(temp, segs, baseAngle) {
     const count = segs || C.STRIP_SEGMENTS;
     const kappa = curvatureAtTemp(temp);
     const pts = [];
     for (let i = 0; i <= count; i++) {
       const u = i / count;
       const s = u * C.STRIP_LENGTH;
-      const p = sampleArcPoint(s, kappa);
+      const p = sampleArcPoint(s, kappa, baseAngle);
       p.u = u;
       p.s = s;
       pts.push(p);
@@ -63,8 +63,13 @@ window.BonsaiGame = window.BonsaiGame || {};
 
   /**
    * Compute geometry for a single target definition.
+   * Targets with an explicit worldPos (Phase 4) use that fixed coordinate!
    */
   function getTargetGeometry(target) {
+    if (target.worldPos) {
+      const p = { x: target.worldPos.x, y: target.worldPos.y, angle: -1.0, nx: 0.84, ny: 0.54 };
+      return { def: target, low: p, center: p, high: p };
+    }
     return {
       def: target,
       low: tipAtTemp(target.low),
@@ -130,13 +135,13 @@ window.BonsaiGame = window.BonsaiGame || {};
     return best;
   }
 
-  function tempFromPointer(wx, wy) {
+  function tempFromPointer(wx, wy, baseAngle) {
     let bestTemp = C.T_MIN;
     let bestDistSq = Infinity;
     const steps = 190;
     for (let i = 0; i <= steps; i++) {
       const t = C.T_MIN + (i / steps) * (C.T_MAX - C.T_MIN);
-      const p = tipAtTemp(t);
+      const p = tipAtTemp(t, baseAngle);
       const dx = wx - p.x;
       const dy = wy - p.y;
       const d2 = dx * dx + dy * dy;
@@ -146,6 +151,79 @@ window.BonsaiGame = window.BonsaiGame || {};
       }
     }
     return bestTemp;
+  }
+
+  /**
+   * 2D inverse kinematics helper for Phase 4: solve nearest (temp, pivotAngle)
+   * whose curved tip reaches the player's cursor while dragging around branches.
+   */
+  function solveStripIK(wx, wy) {
+    let bestTemp = C.T_MIN;
+    let bestAngle = C.PIVOT_DEFAULT;
+    let bestDistSq = Infinity;
+    for (let a = C.PIVOT_MIN; a <= C.PIVOT_MAX + 0.001; a += 0.03) {
+      for (let t = C.T_MIN; t <= C.T_MAX; t += 2.5) {
+        const p = tipAtTemp(t, a);
+        const dx = wx - p.x;
+        const dy = wy - p.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          bestTemp = t;
+          bestAngle = a;
+        }
+      }
+    }
+    return { temp: bestTemp, angle: bestAngle };
+  }
+
+  /**
+   * Exact basic collision detection between the curved bimetallic strip
+   * centerline (radius 8px) and circular bonsai branch obstacle nodes.
+   */
+  function detectBranchCollision(temp, baseAngle, branches) {
+    if (!branches || !branches.length) return null;
+    const stripR = C.STRIP_THICKNESS * 0.5;
+    const geo = sampleStripGeometry(temp, 30, baseAngle);
+
+    for (let i = 2; i < geo.points.length; i++) {
+      const p = geo.points[i];
+      for (let j = 0; j < branches.length; j++) {
+        const b = branches[j];
+        const dx = p.x - b.x;
+        const dy = p.y - b.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = b.r + stripR;
+        if (dist < minDist) {
+          return {
+            branch: b,
+            x: p.x,
+            y: p.y,
+            nx: dist > 0.001 ? dx / dist : 1,
+            ny: dist > 0.001 ? dy / dist : 0,
+            penetration: minDist - dist,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  function spawnWoodDust(particles, x, y) {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 28 + Math.random() * 68;
+      particles.sparks.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 18,
+        life: 0,
+        maxLife: 0.4 + Math.random() * 0.35,
+        size: 2.0 + Math.random() * 2.4,
+        color: i % 2 === 0 ? '#f4cfd4' : '#b8946e',
+      });
+    }
   }
 
   function heatRatio(temp) {
@@ -269,7 +347,7 @@ window.BonsaiGame = window.BonsaiGame || {};
 
   function updateParticles(particles, dt, state) {
     const ratio = heatRatio(state.stripTemp);
-    const tip = tipAtTemp(state.displayTemp);
+    const tip = tipAtTemp(state.displayTemp, state.displayPivot);
     const phase = C.PHASES[state.phaseId];
     const activeIdx = getActiveTargetIndex(phase, state.activated);
     const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
@@ -362,6 +440,9 @@ window.BonsaiGame = window.BonsaiGame || {};
     getBarrierGeometry,
     getBlockingBarrier,
     tempFromPointer,
+    solveStripIK,
+    detectBranchCollision,
+    spawnWoodDust,
     heatRatio,
     strainInfo,
     getActiveTargetIndex,
