@@ -15,9 +15,9 @@ window.BonsaiGame = window.BonsaiGame || {};
     return -C.CURVATURE_GAIN * (temp - C.T_AMBIENT);
   }
 
-  function sampleArcPoint(s, kappa, anchorX) {
+  function sampleArcPoint(s, kappa, anchorX, anchorY) {
     const x0 = anchorX !== undefined ? anchorX : C.STRIP_ANCHOR.x;
-    const y0 = C.STRIP_ANCHOR.y;
+    const y0 = anchorY !== undefined ? anchorY : C.STRIP_ANCHOR.y;
     const t0 = C.STRIP_BASE_ANGLE;
     const theta = t0 + kappa * s;
 
@@ -42,18 +42,20 @@ window.BonsaiGame = window.BonsaiGame || {};
     };
   }
 
-  function tipAtTemp(temp, anchorX) {
-    return sampleArcPoint(C.STRIP_LENGTH, curvatureAtTemp(temp), anchorX);
+  function tipAtTemp(temp, anchorX, anchorY, stripLength) {
+    const L = stripLength !== undefined ? stripLength : C.STRIP_LENGTH;
+    return sampleArcPoint(L, curvatureAtTemp(temp), anchorX, anchorY);
   }
 
-  function sampleStripGeometry(temp, segs, anchorX) {
+  function sampleStripGeometry(temp, segs, anchorX, anchorY, stripLength) {
     const count = segs || C.STRIP_SEGMENTS;
+    const L = stripLength !== undefined ? stripLength : C.STRIP_LENGTH;
     const kappa = curvatureAtTemp(temp);
     const pts = [];
     for (let i = 0; i <= count; i++) {
       const u = i / count;
-      const s = u * C.STRIP_LENGTH;
-      const p = sampleArcPoint(s, kappa, anchorX);
+      const s = u * L;
+      const p = sampleArcPoint(s, kappa, anchorX, anchorY);
       p.u = u;
       p.s = s;
       pts.push(p);
@@ -187,13 +189,13 @@ window.BonsaiGame = window.BonsaiGame || {};
     return best;
   }
 
-  function tempFromPointer(wx, wy, anchorX) {
+  function tempFromPointer(wx, wy, anchorX, anchorY, stripLength) {
     let bestTemp = C.T_MIN;
     let bestDistSq = Infinity;
     const steps = 190;
     for (let i = 0; i <= steps; i++) {
       const t = C.T_MIN + (i / steps) * (C.T_MAX - C.T_MIN);
-      const p = tipAtTemp(t, anchorX);
+      const p = tipAtTemp(t, anchorX, anchorY, stripLength);
       const dx = wx - p.x;
       const dy = wy - p.y;
       const d2 = dx * dx + dy * dy;

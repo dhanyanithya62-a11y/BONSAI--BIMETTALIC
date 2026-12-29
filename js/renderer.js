@@ -31,6 +31,30 @@ window.BonsaiGame = window.BonsaiGame || {};
     const W = C.WORLD_W;
     const H = C.WORLD_H;
     const phase = C.PHASES[state.phaseId];
+    if (phase.isSplit) {
+      drawSkyAndSun(ctx, W, H, time, state.lanternGlow);
+      drawMountainsAndMist(ctx, W, H, time);
+      drawBambooSilhouettes(ctx, W, H, time);
+      drawTerraceStructure(ctx, W, H);
+      drawSplitTerrace(ctx, phase, state, time);
+      drawSparksAndBursts(ctx, state.particles);
+      drawPetals(ctx, state.particles.petals);
+      if (state.lanternGlow > 0.01) {
+        phase.lanes.forEach((lane, idx) => {
+          const g = (state.laneGlows && state.laneGlows[idx]) || 0;
+          if (g > 0.01) {
+            const vg = ctx.createRadialGradient(lane.lanternPos.x, lane.lanternPos.y - 20, 14, lane.lanternPos.x, lane.lanternPos.y - 20, 320);
+            vg.addColorStop(0, `rgba(255, 224, 148, ${0.24 * g})`);
+            vg.addColorStop(1, 'rgba(255, 210, 120, 0)');
+            ctx.fillStyle = vg;
+            ctx.fillRect(0, 0, W, H);
+          }
+        });
+      }
+      ctx.restore();
+      return;
+    }
+
     const targetGeos = P.getPhaseTargetsGeometry(phase);
     const activeIdx = P.getActiveTargetIndex(phase, state.activated);
     const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
@@ -1959,6 +1983,235 @@ window.BonsaiGame = window.BonsaiGame || {};
             ? 'Warm to ① (44–54°C) First'
             : 'Hold W / ↑ or Drag Tip ↑';
     ctx.fillText(text, tip.x - 117, tip.y - 40 + bob * 0.35);
+    ctx.restore();
+  }
+
+  /* =====================================================================
+   * 14. PHASE 6 — SPLIT TERRACE (Two Independent Lanes & Thermal Pathways)
+   * ===================================================================== */
+  function drawSplitTerrace(ctx, phase, state, time) {
+    const dx = phase.dividerX;
+
+    // 1. Subtle recessed lane bays on both sides of the central divider
+    ctx.save();
+    [
+      { x: 66, w: dx - 84, accent: 'rgba(79, 154, 163, 0.14)', stroke: 'rgba(79, 154, 163, 0.35)' },
+      { x: dx + 18, w: dx - 84, accent: 'rgba(217, 140, 43, 0.14)', stroke: 'rgba(217, 140, 43, 0.35)' },
+    ].forEach((bay) => {
+      ctx.fillStyle = '#e5dfd2';
+      ctx.strokeStyle = bay.stroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(bay.x, 504, bay.w, 66, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // Gentle raked sand lines matching each terrace lane
+      ctx.strokeStyle = 'rgba(130, 122, 106, 0.24)';
+      ctx.lineWidth = 1.6;
+      for (let r = 0; r < 3; r++) {
+        const ry = 518 + r * 16;
+        ctx.beginPath();
+        ctx.moveTo(bay.x + 14, ry);
+        ctx.lineTo(bay.x + bay.w - 14, ry);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+
+    // 2. Render each independent thermal lane (West & East)
+    for (let i = 0; i < phase.lanes.length; i++) {
+      const lane = phase.lanes[i];
+      const ls = state.lanes[i];
+      const ax = lane.anchor.x;
+      const ay = lane.anchor.y;
+      const L = lane.length;
+      const done = Boolean(state.activated[i]);
+      const zone = P.getZoneForTarget(ls.displayTemp, lane);
+      const heat = P.heatRatio(ls.displayTemp);
+      const glow = (state.laneGlows && state.laneGlows[i]) || 0;
+      const tipTarget = P.tipAtTemp(lane.center, ax, ay, L);
+      const stripGeo = P.sampleStripGeometry(ls.displayTemp, 40, ax, ay, L);
+
+      // Recessed independent copper circuit trace (latch -> lane lantern)
+      drawTracePath(ctx, [
+        { x: tipTarget.x + 12, y: 504 },
+        { x: tipTarget.x + 12, y: lane.traceY },
+        { x: lane.lanternPos.x, y: lane.traceY },
+        { x: lane.lanternPos.x, y: 486 },
+      ], done, ls.holdProgress, time, done ? lane.accent : null);
+
+      // Lane stone lantern
+      if (lane.lanternStyle === 'side') {
+        drawSplitLantern(ctx, lane.lanternPos.x, 96, glow, lane.accent, lane.num, time);
+      } else {
+        drawSplitLantern(ctx, lane.lanternPos.x, 168, glow, '#f5b84b', lane.num, time);
+      }
+
+      // Independent thermal brazier beneath strip
+      drawThermalBrazier(ctx, heat, zone === 'overbent', time, null, lane.brazierX);
+
+      // Lane dashed arc guide + threshold band
+      ctx.save();
+      ctx.strokeStyle = 'rgba(72, 92, 86, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      for (let t = C.T_MIN; t <= C.T_MAX; t += 2) {
+        const p = P.tipAtTemp(t, ax, ay, L);
+        if (t === C.T_MIN) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Target band highlight
+      const lit = done || zone === 'threshold';
+      ctx.strokeStyle = done ? '#6da65f' : lit ? '#f2ab35' : lane.accent;
+      ctx.globalAlpha = lit || done ? 1 : 0.72;
+      ctx.lineWidth = lit ? 11 : 8.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let t = lane.low; t <= lane.high; t += 0.5) {
+        const p = P.tipAtTemp(t, ax, ay, L);
+        if (t === lane.low) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Target range caption above latch
+      ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = done ? '#3f6e34' : '#6c4814';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${lane.num} ${lane.low}–${lane.high}°C`, tipTarget.x + 12, tipTarget.y - 42);
+      ctx.restore();
+
+      // Anchor pedestal (reused helper with custom x/y via translate)
+      ctx.save();
+      ctx.translate(ax - C.STRIP_ANCHOR.x, ay - C.STRIP_ANCHOR.y);
+      drawStripAnchorPedestal(ctx, heat, C.STRIP_ANCHOR.x);
+      ctx.restore();
+
+      // Target pedestal + hold progress ring
+      const tg = { def: { mode: 'arc', labelOffset: { x: 34, y: -4, align: 'left' }, num: lane.num }, center: tipTarget };
+      const fakeState = {
+        phaseId: 6,
+        activated: [done],
+        targetAnims: [ls.latchAnim || 0],
+        latchHoldProgress: ls.holdProgress,
+        allLatched: state.allLatched,
+        draggingStrip: state.dragLane === i,
+        hoveringStrip: state.hoverLane === i,
+        displayTemp: ls.displayTemp,
+      };
+      drawCircuitLatchPedestal(ctx, tg, 0, done ? -1 : 0, fakeState, zone, time);
+      drawBimetallicStrip(ctx, stripGeo, heat, zone, fakeState, time);
+      drawCircuitLatchJaws(ctx, tg, 0, done ? -1 : 0, fakeState, zone, time);
+
+      // Clean lane nameplate badge near bottom-left of each lane
+      ctx.save();
+      ctx.fillStyle = 'rgba(252, 248, 240, 0.9)';
+      ctx.strokeStyle = done ? '#6da65f' : lane.accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(ax - 54, 186, 154, 30, 15);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = done ? '#365c33' : '#2c3532';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const status = done ? 'ACTIVE ✓' : `${Math.round(ls.displayTemp)}°C`;
+      ctx.fillText(`${lane.label} ${lane.num} · ${status} (${lane.keysHint})`, ax + 23, 201);
+      ctx.restore();
+    }
+
+    // 3. Handcrafted central cedar & bamboo garden divider wall (x = 640)
+    ctx.save();
+    // Stone footing across bottom of divider
+    drawStoneBlock(ctx, dx - 20, 492, 40, 74, 8);
+
+    // Tall cedar frame posts
+    const wg = ctx.createLinearGradient(dx - 12, 0, dx + 12, 0);
+    wg.addColorStop(0, '#5a3f29');
+    wg.addColorStop(0.5, '#8a6342');
+    wg.addColorStop(1, '#543924');
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.roundRect(dx - 10, 182, 20, 324, 6);
+    ctx.fill();
+
+    // Subtle slatted bamboo top rail cap
+    ctx.fillStyle = '#4e3522';
+    ctx.beginPath();
+    ctx.roundRect(dx - 18, 174, 36, 12, 4);
+    ctx.fill();
+
+    // Delicate gold-brass split emblem centered on divider post
+    ctx.fillStyle = state.allLatched ? '#ffe07d' : '#c8964e';
+    ctx.strokeStyle = '#4b331b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(dx, 260, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#4b331b';
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('双', dx, 260.5);
+
+    // Soft twin moss cushions hugging divider base
+    drawMossPatch(ctx, dx - 20, 502, 18, 8);
+    drawMossPatch(ctx, dx + 20, 502, 18, 8);
+    ctx.restore();
+  }
+
+  function drawSplitLantern(ctx, cx, height, glow, accent, numeral, time) {
+    const baseY = 508;
+    const boxH = height > 120 ? 52 : 42;
+    const boxY = baseY - height + 22;
+    ctx.save();
+    drawStoneBlock(ctx, cx - 34, baseY - 18, 68, 22, 6);
+    ctx.fillStyle = '#999489';
+    ctx.fillRect(cx - 13, boxY + boxH + 8, 26, baseY - 18 - (boxY + boxH + 8));
+    drawStoneBlock(ctx, cx - 28, boxY + boxH, 56, 12, 4);
+
+    ctx.fillStyle = '#5c5950';
+    ctx.beginPath();
+    ctx.roundRect(cx - 26, boxY, 52, boxH, 4);
+    ctx.fill();
+
+    const flicker = glow > 0 ? 0.94 + Math.sin(time * 5.2) * 0.04 : 1;
+    const wg = ctx.createRadialGradient(cx, boxY + boxH * 0.5, 3, cx, boxY + boxH * 0.5, 28);
+    if (glow > 0.02) {
+      wg.addColorStop(0, `rgba(255, 250, 220, ${Math.min(1, glow * 1.1 * flicker)})`);
+      wg.addColorStop(0.6, `rgba(255, 202, 98, ${Math.min(1, glow * 0.95 * flicker)})`);
+      wg.addColorStop(1, accent);
+    } else {
+      wg.addColorStop(0, '#c8c4b7');
+      wg.addColorStop(1, '#8c8a7e');
+    }
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.roundRect(cx - 17, boxY + 7, 34, boxH - 14, 3);
+    ctx.fill();
+
+    ctx.fillStyle = '#a49f92';
+    ctx.beginPath();
+    ctx.moveTo(cx - 46, boxY + 4);
+    ctx.quadraticCurveTo(cx, boxY - 26, cx + 46, boxY + 4);
+    ctx.quadraticCurveTo(cx, boxY + 9, cx - 46, boxY + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = glow > 0.2 ? '#7c4806' : 'rgba(66, 72, 68, 0.58)';
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(numeral, cx, baseY - 26);
     ctx.restore();
   }
 
