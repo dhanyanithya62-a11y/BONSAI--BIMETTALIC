@@ -273,6 +273,54 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
+   * Soft shimmer chime when toggling thermal spectrum phase (Cyan / Amber / Red).
+   */
+  function playPhaseShift(phaseId) {
+    ensureInit();
+    if (!ready || !ctx || muted) return;
+    const now = ctx.currentTime;
+    const freqMap = { cyan: 587.33, amber: 440, red: 349.23 };
+    const f = freqMap[phaseId] || 440;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(f * 0.92, now);
+    o.frequency.exponentialRampToValueAtTime(f, now + 0.08);
+    g.gain.setValueAtTime(0.065, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    o.connect(g);
+    g.connect(masterGain);
+    o.start(now);
+    o.stop(now + 0.25);
+  }
+
+  /**
+   * Sharp dissonant metallic buzz when contacting an incorrect colour barrier!
+   */
+  function playMismatchBump() {
+    ensureInit();
+    if (!ready || !ctx || muted) return;
+    const now = ctx.currentTime;
+    [168, 224].forEach((freq) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 620;
+      o.frequency.setValueAtTime(freq, now);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.22);
+      g.gain.setValueAtTime(0.085, now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+      o.connect(lp);
+      lp.connect(g);
+      g.connect(masterGain);
+      o.start(now);
+      o.stop(now + 0.26);
+    });
+  }
+
+  /**
    * Gentle reset chime when unlatching or replaying.
    */
   function playUnlatch() {
@@ -300,6 +348,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     playThresholdEnter,
     playStepActivate,
     playBarrierBump,
+    playPhaseShift,
+    playMismatchBump,
     playLatchSnap,
     playUnlatch,
   };

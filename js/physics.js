@@ -110,17 +110,21 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
-   * Return the lowest active (closed) amber barrier that caps the strip's upward travel.
+   * Return the lowest active (closed) barrier that stops the strip's upward travel.
+   * For Phase 3 colour barriers, passing through requires matching the active thermalPhase.
    */
-  function getBlockingBarrier(phase, activatedFlags) {
+  function getBlockingBarrier(phase, activatedFlags, thermalPhase) {
     let best = null;
     for (let i = 0; i < phase.barriers.length; i++) {
       const b = phase.barriers[i];
       const unlocked = b.unlockedBy !== null && Boolean(activatedFlags[b.unlockedBy]);
-      if (!unlocked) {
-        if (!best || b.stopTemp < best.stopTemp) {
-          best = b;
-        }
+      if (unlocked) continue;
+      // In Phase 3, if the player's colour matches this barrier, they can enter its resonance zone!
+      if (b.kind === 'colour' && thermalPhase && b.colorPhase === thermalPhase) {
+        continue;
+      }
+      if (!best || b.stopTemp < best.stopTemp) {
+        best = b;
       }
     }
     return best;
@@ -246,7 +250,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     }
   }
 
-  function spawnBarrierDissolve(particles, x, y) {
+  function spawnBarrierDissolve(particles, x, y, colorA, colorB) {
     for (let i = 0; i < 24; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 35 + Math.random() * 95;
@@ -258,7 +262,7 @@ window.BonsaiGame = window.BonsaiGame || {};
         life: 0,
         maxLife: 0.55 + Math.random() * 0.55,
         size: 2.5 + Math.random() * 3.4,
-        color: i % 2 === 0 ? '#ffd275' : '#ff9f2e',
+        color: i % 2 === 0 ? (colorA || '#ffd275') : (colorB || '#ff9f2e'),
       });
     }
   }

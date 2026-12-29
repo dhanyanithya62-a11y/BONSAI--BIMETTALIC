@@ -48,6 +48,14 @@ body {
   pointer-events: none !important;
 }
 
+#spectrum-group.hidden,
+#integrity-chip.hidden,
+#next-phase-btn.hidden,
+#sandbox-btn.hidden,
+#unlatch-btn.hidden {
+  display: none !important;
+}
+
 /* =====================================================================
  * OVERLAYS (Title & Completion Cards)
  * ===================================================================== */
@@ -506,6 +514,138 @@ kbd {
 /* =====================================================================
  * BOTTOM THERMAL CONTROL DOCK
  * ===================================================================== */
+.secondary-btn.compact {
+  font-size: 13px;
+  padding: 10px 18px;
+}
+
+.feature-pills span.pill-cyan {
+  color: #136e7d;
+  background: rgba(73, 212, 227, 0.16);
+  border-color: rgba(73, 212, 227, 0.45);
+}
+
+.feature-pills span.pill-amber {
+  color: #8f5008;
+  background: rgba(245, 166, 49, 0.18);
+  border-color: rgba(245, 166, 49, 0.48);
+}
+
+.feature-pills span.pill-red {
+  color: #8a1e16;
+  background: rgba(232, 77, 61, 0.16);
+  border-color: rgba(232, 77, 61, 0.45);
+}
+
+.integrity-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5a4b38;
+  background: rgba(245, 226, 206, 0.85);
+  border: 1px solid rgba(196, 132, 49, 0.28);
+  padding: 2px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+
+.integrity-pill.warn {
+  color: #8a1e16;
+  background: rgba(255, 202, 194, 0.92);
+  border-color: rgba(232, 77, 61, 0.55);
+}
+
+/* Phase 3 Colour Spectrum Selector */
+.spectrum-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(226, 219, 206, 0.58);
+  border: 1px solid var(--border);
+}
+
+.phase-gem {
+  appearance: none;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.phase-gem .gem-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.phase-gem.cyan .gem-dot { background: #49d4e3; }
+.phase-gem.amber .gem-dot { background: #f5a631; }
+.phase-gem.red .gem-dot { background: #e84d3d; }
+
+.phase-gem:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.phase-gem.cyan.active {
+  color: #0e5a66;
+  background: rgba(191, 247, 255, 0.9);
+  border-color: #25b4c4;
+  box-shadow: 0 0 10px rgba(73, 212, 227, 0.45);
+}
+
+.phase-gem.amber.active {
+  color: #7d4504;
+  background: rgba(255, 232, 168, 0.92);
+  border-color: #d98814;
+  box-shadow: 0 0 10px rgba(245, 166, 49, 0.45);
+}
+
+.phase-gem.red.active {
+  color: #781710;
+  background: rgba(255, 196, 186, 0.92);
+  border-color: #d63d2d;
+  box-shadow: 0 0 10px rgba(232, 77, 61, 0.45);
+}
+
+/* Colour-coded threshold bands, barrier ticks & status pills */
+.threshold-band.col-cyan { background: rgba(73, 212, 227, 0.34); border-color: #1ea6b6; }
+.threshold-band.col-amber { background: rgba(245, 166, 49, 0.34); border-color: #d98814; }
+.threshold-band.col-red { background: rgba(232, 77, 61, 0.32); border-color: #cf3626; }
+
+.barrier-tick.col-cyan {
+  background: linear-gradient(180deg, #bff7ff, #1ca6b5);
+  border-color: #136e7d;
+  box-shadow: 0 0 8px rgba(73, 212, 227, 0.55);
+}
+.barrier-tick.col-amber {
+  background: linear-gradient(180deg, #ffe8a8, #d98814);
+  border-color: #995308;
+  box-shadow: 0 0 8px rgba(245, 166, 49, 0.55);
+}
+.barrier-tick.col-red {
+  background: linear-gradient(180deg, #ffc4ba, #d43828);
+  border-color: #8a1e16;
+  box-shadow: 0 0 8px rgba(232, 77, 61, 0.55);
+}
+
+.target-lbl.col-cyan { color: #136e7d; }
+.target-lbl.col-amber { color: #8f5008; }
+.target-lbl.col-red { color: #8a1e16; }
+
+.zone-badge.zone-phase-cyan { color: #0e5a66; background: rgba(73, 212, 227, 0.24); }
+.zone-badge.zone-phase-amber { color: #7d4504; background: rgba(245, 166, 49, 0.28); }
+.zone-badge.zone-phase-red { color: #781710; background: rgba(232, 77, 61, 0.24); }
+
 .control-dock {
   pointer-events: auto;
   position: absolute;
@@ -514,9 +654,9 @@ kbd {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 16px;
-  width: min(920px, calc(100% - 28px));
-  padding: 12px 18px;
+  gap: 14px;
+  width: min(1040px, calc(100% - 28px));
+  padding: 12px 16px;
   background: var(--paper-strong);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border);

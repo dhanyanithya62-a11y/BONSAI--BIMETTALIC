@@ -46,13 +46,23 @@ window.BonsaiGame = window.BonsaiGame || {};
     drawTerraceStructure(ctx, W, H);
     drawCopperCircuitTraces(ctx, phase, targetGeos, state, time);
 
-    if (phase.showSideLantern) {
-      drawSideLantern(ctx, state.sideLanternGlow, time);
+    if (phase.id === 3) {
+      drawSpectrumLanterns(ctx, state.spectrumLanternGlow, time);
+    } else {
+      if (phase.showSideLantern) {
+        drawSideLantern(ctx, state.sideLanternGlow, time);
+      }
+      drawStoneLantern(ctx, phase.lanternMainPos.x, state.lanternGlow, time);
     }
-    drawStoneLantern(ctx, phase.lanternMainPos.x, state.lanternGlow, time);
 
     drawBonsaiPotAndTree(ctx, time, overallGlow);
-    drawThermalBrazier(ctx, heat, activeTarget ? state.displayTemp > activeTarget.high : false, time);
+    drawThermalBrazier(
+      ctx,
+      heat,
+      activeTarget ? state.displayTemp > activeTarget.high : false,
+      time,
+      phase.hasSpectrum ? C.THERMAL_PHASES[state.thermalPhase] : null
+    );
     drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone);
     drawStripAnchorPedestal(ctx, heat);
     drawHeatWisps(ctx, state.particles.heatWisps);
@@ -107,6 +117,17 @@ window.BonsaiGame = window.BonsaiGame || {};
       vg.addColorStop(1, 'rgba(255, 210, 120, 0)');
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, W, H);
+    }
+
+    // Subtle crimson edge pulse on incorrect barrier contact (Phase 3)
+    if (state.mismatchFlash > 0.01) {
+      ctx.save();
+      const mg = ctx.createRadialGradient(W * 0.5, H * 0.5, 260, W * 0.5, H * 0.5, 760);
+      mg.addColorStop(0, 'rgba(232, 77, 61, 0)');
+      mg.addColorStop(1, `rgba(232, 77, 61, ${0.28 * state.mismatchFlash})`);
+      ctx.fillStyle = mg;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
     }
 
     ctx.restore();
@@ -353,6 +374,27 @@ window.BonsaiGame = window.BonsaiGame || {};
       return;
     }
 
+    // Phase 3: Tri-color copper circuit traces to Cyan, Amber, and Red lanterns
+    if (phase.id === 3) {
+      const order = C.THERMAL_PHASE_ORDER;
+      const ys = [526, 542, 558];
+      for (let i = 0; i < order.length; i++) {
+        const key = order[i];
+        const lp = C.SPECTRUM_LANTERNS[key];
+        const tg = targetGeos[i];
+        const energized = Boolean(state.activated[i]);
+        const prog = i === activeIdx ? state.latchHoldProgress : 0;
+        const pal = C.THERMAL_PHASES[key];
+        drawTracePath(ctx, [
+          { x: tg.center.x + 12, y: 504 },
+          { x: tg.center.x + 12, y: ys[i] },
+          { x: lp.x, y: ys[i] },
+          { x: lp.x, y: 492 },
+        ], energized, prog, time, pal.core);
+      }
+      return;
+    }
+
     // Phase 2: Trace 1 (Latch ① -> Side Lantern) + Interlock branch toward Latch ②
     const t1 = targetGeos[0];
     const t2 = targetGeos[1];
@@ -384,7 +426,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     ], a1, activeIdx === 0 ? state.latchHoldProgress * 0.8 : 0, time);
   }
 
-  function drawTracePath(ctx, points, energized, progress, time) {
+  function drawTracePath(ctx, points, energized, progress, time, activeHex) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -393,23 +435,26 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.lineWidth = 10;
     strokePolyline(ctx, points);
 
+    const litCol = activeHex || C.COLORS.traceActive;
     ctx.strokeStyle = energized
-      ? C.COLORS.traceActive
+      ? litCol
       : lerpColor(C.COLORS.traceCold, '#b89455', progress * 0.7);
     ctx.lineWidth = 4.5;
     strokePolyline(ctx, points);
 
     if (energized || progress > 0.1) {
       const glowAlpha = energized ? 0.85 : progress * 0.55;
-      ctx.strokeStyle = `rgba(255, 222, 118, ${glowAlpha})`;
+      ctx.strokeStyle = activeHex ? litCol : `rgba(255, 222, 118, ${glowAlpha})`;
+      ctx.globalAlpha = activeHex ? (energized ? 0.65 : progress * 0.45) : 1;
       ctx.lineWidth = 8.5;
-      ctx.shadowColor = '#ffcb52';
+      ctx.shadowColor = litCol;
       ctx.shadowBlur = energized ? 13 : 6;
       strokePolyline(ctx, points);
+      ctx.globalAlpha = 1;
 
       if (energized) {
         ctx.shadowBlur = 0;
-        ctx.strokeStyle = '#fff5cf';
+        ctx.strokeStyle = '#fff9ee';
         ctx.lineWidth = 2.4;
         ctx.setLineDash([12, 20]);
         ctx.lineDashOffset = -time * 92;
@@ -435,8 +480,76 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 4. STONE LANTERNS — Side (Phase 2 ①) & Main Tall (Phase 1 / Phase 2 ②)
+   * 4. STONE LANTERNS — Side, Main Tall, & Phase 3 Spectrum Triad
    * ===================================================================== */
+  function drawSpectrumLanterns(ctx, glows, time) {
+    const order = C.THERMAL_PHASE_ORDER;
+    for (let i = 0; i < order.length; i++) {
+      const key = order[i];
+      const spec = C.SPECTRUM_LANTERNS[key];
+      const pal = C.THERMAL_PHASES[key];
+      const glow = (glows && glows[key]) || 0;
+      const cx = spec.x;
+      const baseY = 508;
+      const h = spec.h;
+      const boxH = 44;
+      const boxY = baseY - h + 20;
+
+      ctx.save();
+      drawStoneBlock(ctx, cx - 32, baseY - 18, 64, 22, 6);
+      ctx.fillStyle = '#999489';
+      ctx.fillRect(cx - 12, boxY + boxH + 10, 24, baseY - 18 - (boxY + boxH + 10));
+      drawStoneBlock(ctx, cx - 28, boxY + boxH, 56, 12, 4);
+
+      // Firebox housing
+      ctx.fillStyle = '#5c5950';
+      ctx.beginPath();
+      ctx.roundRect(cx - 24, boxY, 48, boxH, 4);
+      ctx.fill();
+
+      const flicker = glow > 0 ? 0.94 + Math.sin(time * 5.2 + i * 1.3) * 0.04 : 1;
+      const wg = ctx.createRadialGradient(cx, boxY + boxH / 2, 3, cx, boxY + boxH / 2, 24);
+      if (glow > 0.02) {
+        wg.addColorStop(0, `rgba(255, 255, 255, ${Math.min(1, glow * 0.95 * flicker)})`);
+        wg.addColorStop(0.55, `rgba(${pal.rgb}, ${Math.min(1, glow * 0.95 * flicker)})`);
+        wg.addColorStop(1, pal.deep);
+      } else {
+        wg.addColorStop(0, `rgba(${pal.rgb}, 0.25)`);
+        wg.addColorStop(1, '#7c7b72');
+      }
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.roundRect(cx - 15, boxY + 7, 30, boxH - 14, 3);
+      ctx.fill();
+
+      if (glow > 0.02) {
+        const aura = ctx.createRadialGradient(cx, boxY + boxH / 2, 6, cx, boxY + boxH / 2, 92);
+        aura.addColorStop(0, `rgba(${pal.rgb}, ${0.46 * glow * flicker})`);
+        aura.addColorStop(1, `rgba(${pal.rgb}, 0)`);
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, boxY + boxH / 2, 92, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Roof
+      ctx.fillStyle = '#a49f92';
+      ctx.beginPath();
+      ctx.moveTo(cx - 42, boxY + 4);
+      ctx.quadraticCurveTo(cx, boxY - 24, cx + 42, boxY + 4);
+      ctx.quadraticCurveTo(cx, boxY + 9, cx - 42, boxY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tiny colour jewel dot on roof crown
+      ctx.fillStyle = glow > 0.15 ? pal.core : pal.deep;
+      ctx.beginPath();
+      ctx.arc(cx, boxY - 14, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
   function drawSideLantern(ctx, glow, time) {
     const cx = C.SIDE_LANTERN_POS.x;
     const baseY = 508;
@@ -760,16 +873,17 @@ window.BonsaiGame = window.BonsaiGame || {};
   /* =====================================================================
    * 6. CERAMIC THERMAL BRAZIER
    * ===================================================================== */
-  function drawThermalBrazier(ctx, heat, isOver, time) {
+  function drawThermalBrazier(ctx, heat, isOver, time, spectrumPal) {
     const bx = C.BRAZIER_POS.x;
     const by = C.BRAZIER_POS.y;
 
     ctx.save();
-    if (heat > 0.05) {
-      const coneH = 75 + heat * 65;
+    const coneH = 75 + heat * 65;
+    if (heat > 0.05 || spectrumPal) {
       const glowG = ctx.createLinearGradient(bx, by - 12, bx + 40, by - coneH);
-      const rCol = isOver ? '255, 108, 56' : '255, 184, 72';
-      glowG.addColorStop(0, `rgba(${rCol}, ${0.28 * heat})`);
+      const rCol = spectrumPal ? spectrumPal.rgb : isOver ? '255, 108, 56' : '255, 184, 72';
+      const alphaScale = spectrumPal ? 0.16 + heat * 0.24 : 0.28 * heat;
+      glowG.addColorStop(0, `rgba(${rCol}, ${alphaScale})`);
       glowG.addColorStop(1, `rgba(${rCol}, 0)`);
       ctx.fillStyle = glowG;
       ctx.beginPath();
@@ -787,27 +901,40 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fill();
 
     const pulse = 0.85 + Math.sin(time * (4 + heat * 8)) * 0.15;
-    const coilCol = heat < 0.08
-      ? '#4a3f3a'
-      : isOver
-        ? lerpColor('#ff7b33', '#ff3d1f', 0.5 * pulse)
-        : lerpColor('#7a4526', '#ffbc4a', heat * pulse);
+    const coilCol = spectrumPal
+      ? spectrumPal.core
+      : heat < 0.08
+        ? '#4a3f3a'
+        : isOver
+          ? lerpColor('#ff7b33', '#ff3d1f', 0.5 * pulse)
+          : lerpColor('#7a4526', '#ffbc4a', heat * pulse);
 
     ctx.fillStyle = coilCol;
-    if (heat > 0.15) {
-      ctx.shadowColor = isOver ? '#ff4f24' : '#ffa738';
-      ctx.shadowBlur = 10 + heat * 18;
+    if (heat > 0.15 || spectrumPal) {
+      ctx.shadowColor = spectrumPal ? spectrumPal.core : isOver ? '#ff4f24' : '#ffa738';
+      ctx.shadowBlur = 12 + heat * 18;
     }
     ctx.beginPath();
     ctx.ellipse(bx, by - 4, 30, 8, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    ctx.strokeStyle = '#c8964e';
+    ctx.strokeStyle = spectrumPal ? spectrumPal.light : '#c8964e';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.ellipse(bx, by - 3, 42, 12, 0, 0, Math.PI);
     ctx.stroke();
+
+    // Small clickable phase indicator gem on front of brazier in Phase 3
+    if (spectrumPal) {
+      ctx.fillStyle = spectrumPal.core;
+      ctx.strokeStyle = '#fff8ea';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(bx, by + 6, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.restore();
   }
@@ -842,6 +969,15 @@ window.BonsaiGame = window.BonsaiGame || {};
       if (done) {
         ctx.strokeStyle = '#6da65f';
         ctx.lineWidth = 9;
+      } else if (def.colorPhase) {
+        const pal = C.THERMAL_PHASES[def.colorPhase];
+        const matched = state.thermalPhase === def.colorPhase;
+        ctx.strokeStyle = isCurrent && matched ? pal.core : `rgba(${pal.rgb}, ${isCurrent ? 0.55 : 0.28})`;
+        ctx.lineWidth = isCurrent && matched ? 12 : 8;
+        if (isCurrent && matched) {
+          ctx.shadowColor = pal.core;
+          ctx.shadowBlur = 12;
+        }
       } else if (isCurrent) {
         ctx.strokeStyle = lit ? '#f2ab35' : 'rgba(218, 152, 52, 0.7)';
         ctx.lineWidth = lit ? 12 : 9.5;
@@ -866,13 +1002,14 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.shadowBlur = 0;
 
       // Dedicated clean target range caption
-      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = done ? '#3f6e34' : isCurrent ? '#8c5611' : 'rgba(92, 86, 76, 0.55)';
+      const pal = def.colorPhase ? C.THERMAL_PHASES[def.colorPhase] : null;
+      ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = done ? '#3f6e34' : pal ? pal.deep : isCurrent ? '#8c5611' : 'rgba(92, 86, 76, 0.55)';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const bx = tg.center.x + def.bannerOffset.x;
       const by = tg.center.y + def.bannerOffset.y;
-      ctx.fillText(def.bannerText, bx, by);
+      if (!def.colorPhase) ctx.fillText(def.bannerText, bx, by);
     }
 
     // Minimal endpoint labels
@@ -947,7 +1084,10 @@ window.BonsaiGame = window.BonsaiGame || {};
    * ===================================================================== */
   function drawAmberBarrier(ctx, geo, openAmt, state, time, frontPass) {
     const def = geo.def;
+    const isColour = def.kind === 'colour';
     const isInterlock = def.kind === 'interlock';
+    const pal = isColour ? C.THERMAL_PHASES[def.colorPhase] : C.THERMAL_PHASES.amber;
+    const isMatched = isColour && state.thermalPhase === def.colorPhase;
     const isBumping = state.bumpedBarrierId === def.id && state.barrierBumpPulse > 0.02;
     const bump = isBumping ? state.barrierBumpPulse : 0;
     const alpha = Math.max(0, 1 - openAmt);
@@ -955,48 +1095,48 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.save();
     ctx.translate(geo.pos.x, geo.pos.y);
     ctx.rotate(geo.angle);
-    // Retract gently outward/upward as it opens
     ctx.translate(openAmt * 28, 0);
     ctx.globalAlpha = alpha;
 
-    const barLen = isInterlock ? 86 : 64;
-    const barThick = isInterlock ? 16 : 12;
+    const barLen = isInterlock || isColour ? 86 : 64;
+    const barThick = isInterlock || isColour ? 16 : 12;
 
     if (!frontPass) {
-      // Back warm ambient aura + bronze mounting pylons
-      const glowR = isInterlock ? 42 + bump * 24 : 30 + bump * 16;
+      const glowR = (isInterlock || isColour ? 42 : 30) + bump * 24 + (isMatched ? 10 : 0);
       const ag = ctx.createRadialGradient(0, 0, 4, 0, 0, glowR);
-      ag.addColorStop(0, `rgba(255, 184, 62, ${0.34 + bump * 0.4})`);
-      ag.addColorStop(1, 'rgba(255, 166, 40, 0)');
+      ag.addColorStop(0, `rgba(${pal.rgb}, ${isMatched ? 0.52 : 0.34 + bump * 0.42})`);
+      ag.addColorStop(1, `rgba(${pal.rgb}, 0)`);
       ctx.fillStyle = ag;
       ctx.beginPath();
       ctx.arc(0, 0, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      // Small bronze end caps framing the amber slab
       ctx.fillStyle = '#5c4324';
       ctx.beginPath();
       ctx.roundRect(-barLen * 0.5 - 6, -barThick * 0.5 - 3, 10, barThick + 6, 4);
       ctx.roundRect(barLen * 0.5 - 4, -barThick * 0.5 - 3, 10, barThick + 6, 4);
       ctx.fill();
     } else {
-      // Translucent sculpted amber crystal barrier slab
-      const pulse = 0.85 + Math.sin(time * (isInterlock ? 3.8 : 2.2)) * 0.15;
+      const pulse = 0.85 + Math.sin(time * (isMatched ? 6.5 : 3.4)) * 0.15;
       const grad = ctx.createLinearGradient(0, -barThick * 0.5, 0, barThick * 0.5);
-      grad.addColorStop(0, `rgba(255, 224, 128, ${0.72 + bump * 0.25})`);
-      grad.addColorStop(0.5, `rgba(240, 152, 34, ${0.84 * pulse})`);
-      grad.addColorStop(1, `rgba(186, 98, 12, ${0.78})`);
+      grad.addColorStop(0, pal.light);
+      grad.addColorStop(0.5, `rgba(${pal.rgb}, ${(isMatched ? 0.48 : 0.88) * pulse})`);
+      grad.addColorStop(1, pal.deep);
 
       ctx.fillStyle = grad;
-      ctx.strokeStyle = bump > 0.1 ? '#fff1b8' : '#b86210';
-      ctx.lineWidth = bump > 0.1 ? 2.6 : 1.8;
+      ctx.strokeStyle = bump > 0.1 ? '#ffffff' : isMatched ? pal.light : pal.deep;
+      ctx.lineWidth = bump > 0.1 ? 2.8 : isMatched ? 2.2 : 1.8;
+      if (isMatched) {
+        ctx.setLineDash([7, 5]);
+      }
       ctx.beginPath();
       ctx.roundRect(-barLen * 0.5, -barThick * 0.5, barLen, barThick, 6);
       ctx.fill();
       ctx.stroke();
+      ctx.setLineDash([]);
 
-      // Clean diagonal crystal sheen stripes
-      ctx.strokeStyle = 'rgba(255, 246, 206, 0.55)';
+      // Crystal sheen diagonals
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
       ctx.lineWidth = 2;
       for (let sx = -barLen * 0.34; sx <= barLen * 0.34; sx += 18) {
         ctx.beginPath();
@@ -1005,23 +1145,23 @@ window.BonsaiGame = window.BonsaiGame || {};
         ctx.stroke();
       }
 
-      // Unrotated crisp label pill for quick sequential reading
+      // Unrotated crisp label pill
       ctx.rotate(-geo.angle);
-      const lx = isInterlock ? -52 : -22;
-      const ly = isInterlock ? -18 : -24;
+      const lx = isColour ? -54 : isInterlock ? -52 : -22;
+      const ly = isColour ? -14 : isInterlock ? -18 : -24;
       ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
-      const txt = isInterlock ? '① FIRST' : 'MAX';
+      const txt = isColour ? (isMatched ? `✓ ${def.label}` : def.label) : isInterlock ? '① FIRST' : 'MAX';
       const tw = ctx.measureText(txt).width + 12;
 
-      ctx.fillStyle = bump > 0.1 ? 'rgba(255, 232, 168, 0.96)' : 'rgba(252, 244, 224, 0.9)';
-      ctx.strokeStyle = bump > 0.1 ? '#d96910' : 'rgba(186, 108, 18, 0.65)';
-      ctx.lineWidth = 1.4;
+      ctx.fillStyle = bump > 0.1 ? 'rgba(255, 240, 232, 0.98)' : 'rgba(252, 249, 242, 0.92)';
+      ctx.strokeStyle = bump > 0.1 ? '#e84d3d' : pal.core;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.roundRect(lx - tw * 0.5, ly - 10, tw, 20, 10);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#8a4306';
+      ctx.fillStyle = pal.deep;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(txt, lx, ly + 0.5);
@@ -1041,12 +1181,15 @@ window.BonsaiGame = window.BonsaiGame || {};
 
     ctx.save();
 
-    if (heat > 0.25 || state.allLatched) {
-      ctx.strokeStyle = isOver
-        ? `rgba(255, 102, 52, ${0.26 * heat})`
-        : inThreshold || state.allLatched
-          ? 'rgba(255, 212, 104, 0.34)'
-          : `rgba(255, 188, 88, ${0.22 * heat})`;
+    const spectrumPal = C.PHASES[state.phaseId].hasSpectrum ? C.THERMAL_PHASES[state.thermalPhase] : null;
+    if (spectrumPal || heat > 0.25 || state.allLatched) {
+      ctx.strokeStyle = spectrumPal
+        ? `rgba(${spectrumPal.rgb}, ${0.26 + heat * 0.18})`
+        : isOver
+          ? `rgba(255, 102, 52, ${0.26 * heat})`
+          : inThreshold || state.allLatched
+            ? 'rgba(255, 212, 104, 0.34)'
+            : `rgba(255, 188, 88, ${0.22 * heat})`;
       ctx.lineWidth = C.STRIP_THICKNESS + 16;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1469,7 +1612,11 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const text = phaseId === 2 ? 'Warm to ① (44–54°C) First' : 'Hold W / ↑ or Drag Tip ↑';
+    const text = phaseId === 3
+      ? 'Match CYAN (Z) & Warm ↑'
+      : phaseId === 2
+        ? 'Warm to ① (44–54°C) First'
+        : 'Hold W / ↑ or Drag Tip ↑';
     ctx.fillText(text, tip.x - 117, tip.y - 40 + bob * 0.35);
     ctx.restore();
   }
