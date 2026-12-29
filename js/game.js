@@ -4,6 +4,7 @@
  *   Phase 1 — First Bend (Single Thermal Strip + Single Latch)
  *   Phase 2 — Dual Circuit (Two Sequential Targets + Amber Barriers)
  *   Phase 3 — Colour Gate (Red, Amber & Cyan Thermal Phase Barriers)
+ *   Phase 4 — Branch Crossing (Bonsai Branch Obstacles + Collision Detection)
  */
 window.BonsaiGame = window.BonsaiGame || {};
 
@@ -18,18 +19,30 @@ window.BonsaiGame = window.BonsaiGame || {};
   let lastTime = 0;
   let elapsedAnim = 0;
   let lastBumpAudio = 0;
+  let lastBranchAudio = 0;
 
-  const keys = { up: false, down: false, shift: false };
-  const btnHold = { up: false, down: false };
+  const keys = { up: false, down: false, left: false, right: false, shift: false };
+  const btnHold = { up: false, down: false, left: false, right: false };
   let dom = {};
 
   const state = {
-    phaseId: 3,               // Default focus on newly added Phase 3; Phases 1 & 2 selectable anytime
+    phaseId: 4,               // Default focus on newly added Phase 4; Phases 1–3 selectable anytime
     mode: 'title',            // 'title' | 'playing' | 'complete' | 'overload' | 'sandbox'
     targetTemp: C.T_AMBIENT,
     stripTemp: C.T_AMBIENT,
     displayTemp: C.T_AMBIENT,
     displayVel: 0,
+
+    // Phase 4 horizontal rail anchor
+    anchorX: C.STRIP_ANCHOR.x,
+    targetAnchorX: C.STRIP_ANCHOR.x,
+    hitBranchId: null,
+    branchHitPulse: 0,
+    branchHitPos: null,
+    branchHits: 0,
+    wasTouchingBranch: false,
+    stepPassedLow: false,
+    stepPassedMid: false,
 
     // Thermal spectrum phase (Phase 3: 'cyan' | 'amber' | 'red')
     thermalPhase: 'amber',
@@ -77,6 +90,23 @@ window.BonsaiGame = window.BonsaiGame || {};
     return C.PHASES[state.phaseId];
   }
 
+  function currentAnchorX() {
+    const phase = getPhase();
+    return phase.hasRail ? state.anchorX : C.STRIP_ANCHOR.x;
+  }
+
+  function evalActiveZone(phase, activeTarget) {
+    if (!activeTarget) return 'complete';
+    if (activeTarget.mode === 'spatial' && activeTarget.pos) {
+      const tip = P.tipAtTemp(state.displayTemp, currentAnchorX());
+      const dist = Math.hypot(tip.x - activeTarget.pos.x, tip.y - activeTarget.pos.y);
+      if (dist <= activeTarget.radius) return 'threshold';
+      if (dist <= activeTarget.radius * 2.5) return 'approaching';
+      return 'cool';
+    }
+    return P.getZoneForTarget(state.displayTemp, activeTarget);
+  }
+
   function cacheDom() {
     dom = {
       titleOverlay: document.getElementById('title-overlay'),
@@ -85,13 +115,16 @@ window.BonsaiGame = window.BonsaiGame || {};
       startP1Btn: document.getElementById('start-p1-btn'),
       startP2Btn: document.getElementById('start-p2-btn'),
       startP3Btn: document.getElementById('start-p3-btn'),
+      startP4Btn: document.getElementById('start-p4-btn'),
       navP1: document.getElementById('nav-p1'),
       navP2: document.getElementById('nav-p2'),
       navP3: document.getElementById('nav-p3'),
+      navP4: document.getElementById('nav-p4'),
       phaseTag: document.getElementById('hud-phase-tag'),
       phaseName: document.getElementById('hud-phase-name'),
       activationCount: document.getElementById('activation-count'),
       integrityChip: document.getElementById('integrity-chip'),
+      branchChip: document.getElementById('branch-chip'),
       replayBtn: document.getElementById('replay-btn'),
       nextPhaseBtn: document.getElementById('next-phase-btn'),
       sandboxBtn: document.getElementById('sandbox-btn'),
@@ -107,9 +140,14 @@ window.BonsaiGame = window.BonsaiGame || {};
       phaseCyanBtn: document.getElementById('phase-cyan-btn'),
       phaseAmberBtn: document.getElementById('phase-amber-btn'),
       phaseRedBtn: document.getElementById('phase-red-btn'),
+      railGroup: document.getElementById('rail-group'),
+      railLeftBtn: document.getElementById('rail-left-btn'),
+      railRightBtn: document.getElementById('rail-right-btn'),
+      railSlider: document.getElementById('rail-slider'),
       heatBtn: document.getElementById('heat-btn'),
       coolBtn: document.getElementById('cool-btn'),
       latchBtn: document.getElementById('latch-btn'),
+      keyHintMid: document.getElementById('key-hint-mid'),
       step1: document.getElementById('step-1'),
       step2: document.getElementById('step-2'),
       step3: document.getElementById('step-3'),
@@ -168,6 +206,17 @@ window.BonsaiGame = window.BonsaiGame || {};
     state.displayTemp = C.T_AMBIENT;
     state.displayVel = 0;
 
+    const initAx = phase.hasRail ? phase.initialAnchorX : C.STRIP_ANCHOR.x;
+    state.anchorX = initAx;
+    state.targetAnchorX = initAx;
+    state.hitBranchId = null;
+    state.branchHitPulse = 0;
+    state.branchHitPos = null;
+    state.branchHits = 0;
+    state.wasTouchingBranch = false;
+    state.stepPassedLow = false;
+    state.stepPassedMid = false;
+
     state.thermalPhase = phase.initialThermalPhase || 'amber';
     state.integrity = phase.maxIntegrity || 3;
     state.mismatchCooldown = 0;
@@ -204,6 +253,12 @@ window.BonsaiGame = window.BonsaiGame || {};
     state.wasOverbent = false;
 
     dom.tempSlider.value = String(C.T_AMBIENT);
+    if (phase.hasRail) {
+      dom.railSlider.min = String(phase.railMinX);
+      dom.railSlider.max = String(phase.railMaxX);
+      dom.railSlider.value = String(initAx);
+    }
+
     buildStaticPhaseUI();
     syncOverlays();
     syncHUD();
@@ -224,8 +279,7 @@ window.BonsaiGame = window.BonsaiGame || {};
   function cycleThermalPhase(dir) {
     const order = C.THERMAL_PHASE_ORDER;
     const idx = order.indexOf(state.thermalPhase);
-    const next = order[(idx + dir + order.length) % order.length];
-    setThermalPhase(next);
+    setThermalPhase(order[(idx + dir + order.length) % order.length]);
   }
 
   function buildStaticPhaseUI() {
@@ -235,11 +289,21 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.navP1.classList.toggle('active', phase.id === 1);
     dom.navP2.classList.toggle('active', phase.id === 2);
     dom.navP3.classList.toggle('active', phase.id === 3);
+    dom.navP4.classList.toggle('active', phase.id === 4);
 
     dom.spectrumGroup.classList.toggle('hidden', !phase.hasSpectrum);
     dom.integrityChip.classList.toggle('hidden', !phase.hasSpectrum);
+    dom.railGroup.classList.toggle('hidden', !phase.hasRail);
+    dom.branchChip.classList.toggle('hidden', !phase.hasRail);
 
-    // Build exact threshold bands & barrier ticks along slider track
+    if (phase.id === 3) {
+      dom.keyHintMid.innerHTML = '<kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> Colour';
+    } else if (phase.id === 4) {
+      dom.keyHintMid.innerHTML = '<kbd>A</kbd>/<kbd>D</kbd> Slide';
+    } else {
+      dom.keyHintMid.innerHTML = '<kbd>Shift</kbd> Fine';
+    }
+
     dom.sliderBands.innerHTML = '';
     phase.targets.forEach((t, idx) => {
       const band = document.createElement('div');
@@ -262,7 +326,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.sliderBands.appendChild(tick);
     });
 
-    // Crisp slider labels
     dom.sliderLabels.innerHTML = '<span>20°C</span><span>115°C</span>';
     phase.targets.forEach((t) => {
       const lbl = document.createElement('span');
@@ -272,11 +335,12 @@ window.BonsaiGame = window.BonsaiGame || {};
         ? `${t.low}–${t.high}°C`
         : phase.id === 2
           ? `${t.num} ${t.low}–${t.high}°C`
-          : `${t.center}°C`;
+          : phase.id === 4
+            ? `~${t.center}°C`
+            : `${t.center}°C`;
       dom.sliderLabels.appendChild(lbl);
     });
 
-    // Dynamic 3-step onboarding checklist
     if (phase.id === 1) {
       dom.step1Text.innerHTML = '<strong>Warm &amp; Bend</strong> <kbd>W</kbd>/<kbd>↑</kbd> or drag tip';
       dom.step2Text.innerHTML = '<strong>Reach Threshold</strong> 68°C–78°C';
@@ -285,10 +349,14 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.step1Text.innerHTML = '<strong>Activate ①</strong> 44°C–54°C';
       dom.step2Text.innerHTML = '<strong>Clear Amber Gate</strong> unlocks ②';
       dom.step3Text.innerHTML = '<strong>Activate ②</strong> 86°C–96°C';
-    } else {
+    } else if (phase.id === 3) {
       dom.step1Text.innerHTML = '<strong>Open Cyan Gate</strong> match <kbd>Z</kbd> (46°C)';
       dom.step2Text.innerHTML = '<strong>Open Amber Gate</strong> match <kbd>X</kbd> (73°C)';
       dom.step3Text.innerHTML = '<strong>Open Red Gate</strong> match <kbd>C</kbd> (98°C)';
+    } else {
+      dom.step1Text.innerHTML = '<strong>Pass Lower Twig</strong> slide <kbd>A</kbd> left';
+      dom.step2Text.innerHTML = '<strong>Clear Mid Branch</strong> slide <kbd>D</kbd> right';
+      dom.step3Text.innerHTML = '<strong>Reach Canopy Latch</strong> hold / <kbd>Space</kbd>';
     }
   }
 
@@ -310,10 +378,33 @@ window.BonsaiGame = window.BonsaiGame || {};
       state.barrierOpen[b.id] = 0;
     });
     state.targetTemp = C.T_AMBIENT;
+    if (phase.hasRail) {
+      state.anchorX = phase.initialAnchorX;
+      state.targetAnchorX = phase.initialAnchorX;
+    }
     if (phase.initialThermalPhase) state.thermalPhase = phase.initialThermalPhase;
     A.playUnlatch();
     syncOverlays();
     syncHUD();
+  }
+
+  function triggerBranchHit(hit) {
+    state.hitBranchId = hit.branch.id;
+    state.branchHitPulse = 1.0;
+    state.branchHitPos = { x: hit.contactX, y: hit.contactY };
+    state.barrierHintText = `Brushed ${hit.branch.label} — guide around!`;
+    state.barrierHintTimer = 1.65;
+
+    if (!state.wasTouchingBranch) {
+      state.wasTouchingBranch = true;
+      state.branchHits += 1;
+      P.spawnLeafBurst(state.particles, hit.contactX, hit.contactY);
+      const now = performance.now();
+      if (now - lastBranchAudio > 180) {
+        lastBranchAudio = now;
+        A.playWoodKnock();
+      }
+    }
   }
 
   function triggerBarrierBump(barrier) {
@@ -323,14 +414,12 @@ window.BonsaiGame = window.BonsaiGame || {};
     state.barrierHintTimer = 2.0;
 
     const isColourMismatch = barrier.kind === 'colour' && state.thermalPhase !== barrier.colorPhase;
-
     if (isColourMismatch) {
       if (state.mismatchCooldown <= 0) {
         state.mismatchCooldown = 1.05;
         state.mismatchFlash = 1.0;
         state.barrierMistakes += 1;
         state.blockedBumps += 1;
-        // Soft physical recoil downward so the player feels the wrong contact cleanly
         state.targetTemp = Math.max(C.T_MIN, barrier.stopTemp - 6.5);
         state.displayVel = -26;
         A.playMismatchBump();
@@ -366,7 +455,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     if (activeIdx < 0) return;
     const target = phase.targets[activeIdx];
     const phaseMatches = !target.colorPhase || state.thermalPhase === target.colorPhase;
-    if (phaseMatches && P.getZoneForTarget(state.displayTemp, target) === 'threshold') {
+    if (phaseMatches && evalActiveZone(phase, target) === 'threshold') {
       activateTarget(activeIdx);
     }
   }
@@ -414,7 +503,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     const doneCount = state.activated.filter(Boolean).length;
     if (doneCount >= phase.targets.length) {
       state.allLatched = true;
-      state.targetTemp = targetDef.center;
+      if (targetDef.mode !== 'spatial') state.targetTemp = targetDef.center;
       P.spawnCelebrationBurst(state.particles, phase.lanternMainPos.x, phase.lanternMainPos.y - 20, 32);
       A.playLatchSnap();
 
@@ -462,7 +551,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.replayBtn.textContent = `Replay ${phase.code}`;
     dom.sandboxBtn.classList.remove('hidden');
 
-    if (phase.id < 3) {
+    if (phase.id < 4) {
       dom.nextPhaseBtn.classList.remove('hidden');
       dom.nextPhaseBtn.textContent = `Phase ${phase.id + 1} →`;
     } else {
@@ -492,7 +581,7 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.stat3Val.textContent = `±${avgErr.toFixed(1)}°C`;
       dom.stat4Label.textContent = 'Gate Bumps';
       dom.stat4Val.textContent = String(state.blockedBumps);
-    } else {
+    } else if (phase.id === 3) {
       dom.completeBadge.textContent = state.barrierMistakes === 0 ? 'Prism Master' : state.barrierMistakes === 1 ? 'Sharp Tuner' : 'Spectrum Cleared';
       dom.stat1Label.textContent = 'Gates Open';
       dom.stat1Val.textContent = '3 / 3';
@@ -502,6 +591,16 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.stat3Val.textContent = String(state.barrierMistakes);
       dom.stat4Label.textContent = 'Seals Left';
       dom.stat4Val.textContent = `${state.integrity} / 3`;
+    } else {
+      dom.completeBadge.textContent = state.branchHits === 0 ? 'Zero-Touch Flow' : state.branchHits <= 2 ? 'Nimble Guide' : 'Path Found';
+      dom.stat1Label.textContent = 'Branch Hits';
+      dom.stat1Val.textContent = String(state.branchHits);
+      dom.stat2Label.textContent = 'Time';
+      dom.stat2Val.textContent = `${state.runTime.toFixed(1)}s`;
+      dom.stat3Label.textContent = 'Latch Temp';
+      dom.stat3Val.textContent = `${(state.activatedTemps[0] || 92).toFixed(0)}°C`;
+      dom.stat4Label.textContent = 'Rail Pos';
+      dom.stat4Val.textContent = `${Math.round(state.anchorX)}`;
     }
   }
 
@@ -518,7 +617,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     const t = state.displayTemp;
     const activeIdx = P.getActiveTargetIndex(phase, state.activated);
     const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
-    const zone = activeTarget ? P.getZoneForTarget(t, activeTarget) : 'complete';
+    const zone = evalActiveZone(phase, activeTarget);
     const doneCount = state.activated.filter(Boolean).length;
     const phaseMatches = !activeTarget || !activeTarget.colorPhase || state.thermalPhase === activeTarget.colorPhase;
 
@@ -528,14 +627,20 @@ window.BonsaiGame = window.BonsaiGame || {};
 
     if (phase.hasSpectrum) {
       let seals = '';
-      for (let i = 0; i < (phase.maxIntegrity || 3); i++) {
-        seals += i < state.integrity ? '●' : '○';
-      }
+      for (let i = 0; i < (phase.maxIntegrity || 3); i++) seals += i < state.integrity ? '●' : '○';
       dom.integrityChip.textContent = `Seals ${seals}`;
       dom.integrityChip.classList.toggle('warn', state.integrity === 1);
       dom.phaseCyanBtn.classList.toggle('active', state.thermalPhase === 'cyan');
       dom.phaseAmberBtn.classList.toggle('active', state.thermalPhase === 'amber');
       dom.phaseRedBtn.classList.toggle('active', state.thermalPhase === 'red');
+    }
+
+    if (phase.hasRail) {
+      dom.branchChip.textContent = `Hits ${state.branchHits}`;
+      dom.branchChip.classList.toggle('warn', state.branchHitPulse > 0.2);
+      if (Math.abs(parseFloat(dom.railSlider.value) - state.anchorX) > 1 && !state.allLatched) {
+        dom.railSlider.value = String(Math.round(state.anchorX));
+      }
     }
 
     if (Math.abs(parseFloat(dom.tempSlider.value) - state.targetTemp) > 0.25 && !state.allLatched) {
@@ -553,25 +658,24 @@ window.BonsaiGame = window.BonsaiGame || {};
       el.classList.toggle('opened', (state.barrierOpen[id] || 0) > 0.3);
     });
 
-    // Status badge text
     let badgeText = 'Cool — Straight';
     let badgeClass = 'zone-cool';
     if (state.allLatched) {
-      badgeText = phase.id === 1 ? 'Circuit Latched' : phase.id === 2 ? 'Both Circuits Active' : 'All Gates Open';
+      badgeText = phase.id === 1 ? 'Circuit Latched' : phase.id === 2 ? 'Both Circuits Active' : phase.id === 3 ? 'All Gates Open' : 'Canopy Latched';
       badgeClass = 'zone-latched';
     } else if (state.barrierHintTimer > 0 && state.barrierHintText) {
       badgeText = state.barrierHintText;
-      badgeClass = state.mismatchFlash > 0.1 || (state.bumpedBarrierId === 'gate-1' && !state.activated[0])
+      badgeClass = state.mismatchFlash > 0.1 || state.branchHitPulse > 0.1 || (state.bumpedBarrierId === 'gate-1' && !state.activated[0])
         ? 'zone-overbent'
         : 'zone-approaching';
     } else if (zone === 'threshold' && phaseMatches) {
-      badgeText = `${activeTarget.colorPhase ? activeTarget.colorPhase.toUpperCase() + ' Match!' : (phase.id === 2 ? activeTarget.num + ' ' : '') + 'Threshold!'}`;
+      badgeText = phase.id === 4 ? 'Inside Latch! Hold / Space' : `${activeTarget.colorPhase ? activeTarget.colorPhase.toUpperCase() + ' Match!' : (phase.id === 2 ? activeTarget.num + ' ' : '') + 'Threshold!'}`;
       badgeClass = 'zone-threshold';
     } else if (phase.hasSpectrum && activeTarget && !phaseMatches) {
       badgeText = `Match ${activeTarget.colorPhase.toUpperCase()} (${C.THERMAL_PHASES[activeTarget.colorPhase].key})`;
       badgeClass = `zone-phase-${activeTarget.colorPhase}`;
     } else if (zone === 'approaching') {
-      badgeText = `Warm toward ${phase.id === 1 ? 'Latch' : activeTarget.label}`;
+      badgeText = phase.id === 4 ? 'Close — Steer Into Ring' : `Warm toward ${phase.id === 1 ? 'Latch' : activeTarget.label}`;
       badgeClass = 'zone-approaching';
     } else if (zone === 'slightly_hot') {
       badgeText = 'Slightly Past — Cool';
@@ -579,11 +683,12 @@ window.BonsaiGame = window.BonsaiGame || {};
     } else if (zone === 'overbent') {
       badgeText = 'Overbent! Cool (S / ↓)';
       badgeClass = 'zone-overbent';
+    } else if (phase.hasRail) {
+      badgeText = 'Weave Around Branches';
     }
     dom.zoneBadge.textContent = badgeText;
     dom.zoneBadge.className = `zone-badge ${badgeClass}`;
 
-    // Latch action button
     const canSnap = !state.allLatched && zone === 'threshold' && phaseMatches;
     dom.latchBtn.disabled = !canSnap;
     dom.latchBtn.classList.toggle('ready', canSnap);
@@ -596,10 +701,11 @@ window.BonsaiGame = window.BonsaiGame || {};
         ? `${activeTarget.colorPhase.toUpperCase()} (${activeTarget.center}°C)`
         : phase.id === 2
           ? `${activeTarget.num} (${activeTarget.low}–${activeTarget.high}°C)`
-          : `Latch (${activeTarget.low}–${activeTarget.high}°C)`;
+          : phase.id === 4
+            ? 'Guide to Latch'
+            : `Latch (${activeTarget.low}–${activeTarget.high}°C)`;
     }
 
-    // Checklist completion states
     if (phase.id === 1) {
       dom.step1.classList.toggle('done', state.stepBent);
       dom.step2.classList.toggle('done', Boolean(state.activated[0]) || zone === 'threshold');
@@ -608,10 +714,14 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.step1.classList.toggle('done', Boolean(state.activated[0]));
       dom.step2.classList.toggle('done', (state.barrierOpen['gate-1'] || 0) > 0.25);
       dom.step3.classList.toggle('done', Boolean(state.activated[1]));
-    } else {
+    } else if (phase.id === 3) {
       dom.step1.classList.toggle('done', Boolean(state.activated[0]));
       dom.step2.classList.toggle('done', Boolean(state.activated[1]));
       dom.step3.classList.toggle('done', Boolean(state.activated[2]));
+    } else {
+      dom.step1.classList.toggle('done', state.stepPassedLow);
+      dom.step2.classList.toggle('done', state.stepPassedMid);
+      dom.step3.classList.toggle('done', state.allLatched);
     }
 
     dom.scienceBtn.classList.toggle('active', state.showScienceOverlay);
@@ -628,6 +738,7 @@ window.BonsaiGame = window.BonsaiGame || {};
 
     if (state.mode === 'playing' && !state.allLatched) state.runTime += dt;
     if (state.barrierBumpPulse > 0) state.barrierBumpPulse = Math.max(0, state.barrierBumpPulse - dt * 2.6);
+    if (state.branchHitPulse > 0) state.branchHitPulse = Math.max(0, state.branchHitPulse - dt * 2.4);
     if (state.barrierHintTimer > 0) state.barrierHintTimer = Math.max(0, state.barrierHintTimer - dt);
     if (state.mismatchCooldown > 0) state.mismatchCooldown = Math.max(0, state.mismatchCooldown - dt);
     if (state.mismatchFlash > 0) state.mismatchFlash = Math.max(0, state.mismatchFlash - dt * 2.1);
@@ -639,9 +750,17 @@ window.BonsaiGame = window.BonsaiGame || {};
         state.hasInteracted = true;
         state.targetTemp = Math.max(C.T_MIN, Math.min(C.T_MAX, state.targetTemp + heatDir * rate * dt));
       }
+
+      if (phase.hasRail) {
+        const sRate = keys.shift ? phase.railSlideFine : phase.railSlideRate;
+        const slideDir = (keys.right || btnHold.right ? 1 : 0) - (keys.left || btnHold.left ? 1 : 0);
+        if (slideDir !== 0) {
+          state.hasInteracted = true;
+          state.targetAnchorX = Math.max(phase.railMinX, Math.min(phase.railMaxX, state.targetAnchorX + slideDir * sRate * dt));
+        }
+      }
     }
 
-    // Check closed barriers (passing Phase 3 colour barrier requires matching phase!)
     const blockingBarrier = interactive && !state.allLatched
       ? P.getBlockingBarrier(phase, state.activated, phase.hasSpectrum ? state.thermalPhase : null)
       : null;
@@ -657,26 +776,77 @@ window.BonsaiGame = window.BonsaiGame || {};
       state.wasTouchingBarrier = false;
     }
 
+    // Integrate thermal lag & spring
+    const prevTemp = state.displayTemp;
+    const prevAx = state.anchorX;
+
     const alpha = 1 - Math.exp(-dt / C.THERMAL_TAU);
     state.stripTemp += (state.targetTemp - state.stripTemp) * alpha;
 
     const force = (state.stripTemp - state.displayTemp) * C.SPRING_STIFFNESS;
     const damp = -state.displayVel * C.SPRING_DAMPING;
     state.displayVel += (force + damp) * dt;
-    state.displayTemp += state.displayVel * dt;
+    let nextTemp = Math.max(C.T_MIN - 2, Math.min(C.T_MAX + 4, state.displayTemp + state.displayVel * dt));
 
-    if (blockingBarrier && state.displayTemp > blockingBarrier.stopTemp + 0.5) {
-      state.displayTemp = blockingBarrier.stopTemp + 0.5;
+    if (blockingBarrier && nextTemp > blockingBarrier.stopTemp + 0.5) {
+      nextTemp = blockingBarrier.stopTemp + 0.5;
       if (state.displayVel > 0) state.displayVel *= -0.25;
       triggerBarrierBump(blockingBarrier);
     }
 
-    state.displayTemp = Math.max(C.T_MIN - 2, Math.min(C.T_MAX + 4, state.displayTemp));
+    // Phase 4: axis-separated strip-to-branch collision resolution!
+    if (phase.hasRail && phase.branches && interactive && !state.allLatched) {
+      const railAlpha = 1 - Math.exp(-dt * 12);
+      const nextAx = prevAx + (state.targetAnchorX - prevAx) * railAlpha;
+
+      let resolvedAx = prevAx;
+      let resolvedTemp = prevTemp;
+      let anyHit = null;
+
+      // 1. Try advancing horizontal rail slide
+      const hitX = P.checkBranchCollision(nextAx, prevTemp, phase.branches);
+      if (!hitX) {
+        resolvedAx = nextAx;
+      } else {
+        anyHit = hitX;
+        state.targetAnchorX = prevAx;
+      }
+
+      // 2. Try advancing thermal bend
+      const hitT = P.checkBranchCollision(resolvedAx, nextTemp, phase.branches);
+      if (!hitT) {
+        resolvedTemp = nextTemp;
+      } else {
+        anyHit = anyHit || hitT;
+        state.stripTemp = resolvedTemp;
+        state.displayVel = -state.displayVel * 0.25;
+        // Gently hold setpoint back near safe contact limit
+        if (state.targetTemp > resolvedTemp + 1.5) state.targetTemp = resolvedTemp;
+        if (state.targetTemp < resolvedTemp - 1.5) state.targetTemp = resolvedTemp;
+      }
+
+      if (anyHit) {
+        triggerBranchHit(anyHit);
+      } else {
+        state.wasTouchingBranch = false;
+      }
+
+      state.anchorX = resolvedAx;
+      state.displayTemp = resolvedTemp;
+
+      // Track branch-clearing milestones
+      const tip = P.tipAtTemp(state.displayTemp, state.anchorX);
+      if (tip.y < 386) state.stepPassedLow = true;
+      if (tip.y < 312) state.stepPassedMid = true;
+    } else {
+      state.displayTemp = nextTemp;
+    }
+
     if (state.mode === 'playing') state.peakTemp = Math.max(state.peakTemp, state.displayTemp);
 
     const activeIdx = P.getActiveTargetIndex(phase, state.activated);
     const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
-    const zone = activeTarget ? P.getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
+    const zone = evalActiveZone(phase, activeTarget);
     const phaseMatches = !activeTarget || !activeTarget.colorPhase || state.thermalPhase === activeTarget.colorPhase;
 
     if (!state.stepBent && state.displayTemp > C.T_AMBIENT + 12) state.stepBent = true;
@@ -768,14 +938,18 @@ window.BonsaiGame = window.BonsaiGame || {};
 
       if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
       if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
       if (e.key === 'Shift') keys.shift = true;
 
       if (state.mode === 'playing' || state.mode === 'sandbox') {
-        if (e.code === 'KeyZ') setThermalPhase('cyan');
-        if (e.code === 'KeyX') setThermalPhase('amber');
-        if (e.code === 'KeyC') setThermalPhase('red');
-        if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') cycleThermalPhase(-1);
-        if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'KeyE') cycleThermalPhase(1);
+        if (getPhase().hasSpectrum) {
+          if (e.code === 'KeyZ') setThermalPhase('cyan');
+          if (e.code === 'KeyX') setThermalPhase('amber');
+          if (e.code === 'KeyC') setThermalPhase('red');
+          if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') cycleThermalPhase(-1);
+          if (e.code === 'ArrowRight' || e.code === 'KeyD' || e.code === 'KeyE') cycleThermalPhase(1);
+        }
       }
 
       if (e.code === 'Space' || e.code === 'Enter') {
@@ -786,6 +960,7 @@ window.BonsaiGame = window.BonsaiGame || {};
       if (e.code === 'Digit1' && state.mode !== 'title') launchPhase(1, 'playing');
       if (e.code === 'Digit2' && state.mode !== 'title') launchPhase(2, 'playing');
       if (e.code === 'Digit3' && state.mode !== 'title') launchPhase(3, 'playing');
+      if (e.code === 'Digit4' && state.mode !== 'title') launchPhase(4, 'playing');
       if (e.code === 'KeyR' && state.mode !== 'title') resetPhase('playing');
       if (e.code === 'KeyI' && state.mode !== 'title') {
         state.showScienceOverlay = !state.showScienceOverlay;
@@ -800,6 +975,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     window.addEventListener('keyup', (e) => {
       if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
       if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
       if (e.key === 'Shift') keys.shift = false;
     });
 
@@ -809,7 +986,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       const pt = clientToWorld(e.clientX, e.clientY);
       const phase = getPhase();
 
-      // Click directly on the glowing brazier gem in Phase 3 to cycle colour phase!
       if (phase.hasSpectrum && Math.hypot(pt.x - C.BRAZIER_POS.x, pt.y - C.BRAZIER_POS.y) < 46) {
         cycleThermalPhase(1);
         return;
@@ -820,7 +996,7 @@ window.BonsaiGame = window.BonsaiGame || {};
         const target = phase.targets[activeIdx];
         const tg = P.getTargetGeometry(target);
         const matches = !target.colorPhase || state.thermalPhase === target.colorPhase;
-        if (matches && P.getZoneForTarget(state.displayTemp, target) === 'threshold') {
+        if (matches && evalActiveZone(phase, target) === 'threshold') {
           if (Math.hypot(pt.x - tg.center.x, pt.y - tg.center.y) < 52) {
             activateTarget(activeIdx);
             return;
@@ -829,13 +1005,20 @@ window.BonsaiGame = window.BonsaiGame || {};
       }
 
       if (!state.allLatched) {
-        const tip = P.tipAtTemp(state.displayTemp);
+        const ax = currentAnchorX();
+        const tip = P.tipAtTemp(state.displayTemp, ax);
         const distTip = Math.hypot(pt.x - tip.x, pt.y - tip.y);
-        const distAnchor = Math.hypot(pt.x - C.STRIP_ANCHOR.x, pt.y - C.STRIP_ANCHOR.y);
-        if (distTip < 110 || (distAnchor > 120 && distAnchor < 365)) {
+        const distAnchor = Math.hypot(pt.x - ax, pt.y - C.STRIP_ANCHOR.y);
+        if (distTip < 115 || (distAnchor > 100 && distAnchor < 380)) {
           state.draggingStrip = true;
           state.hasInteracted = true;
-          state.targetTemp = P.tempFromPointer(pt.x, pt.y);
+          if (phase.hasRail) {
+            const sol = P.solveRailAndTempFromPointer(pt.x, pt.y, phase.railMinX, phase.railMaxX, state.anchorX);
+            state.targetAnchorX = sol.anchorX;
+            state.targetTemp = sol.temp;
+          } else {
+            state.targetTemp = P.tempFromPointer(pt.x, pt.y, ax);
+          }
           canvas.setPointerCapture(e.pointerId);
         }
       }
@@ -843,12 +1026,20 @@ window.BonsaiGame = window.BonsaiGame || {};
 
     canvas.addEventListener('pointermove', (e) => {
       const pt = clientToWorld(e.clientX, e.clientY);
-      const tip = P.tipAtTemp(state.displayTemp);
+      const phase = getPhase();
+      const ax = currentAnchorX();
+      const tip = P.tipAtTemp(state.displayTemp, ax);
       state.hoveringStrip = !state.allLatched && Math.hypot(pt.x - tip.x, pt.y - tip.y) < 58;
       canvas.style.cursor = state.draggingStrip ? 'grabbing' : state.hoveringStrip ? 'grab' : 'default';
 
       if (state.draggingStrip && !state.allLatched) {
-        state.targetTemp = P.tempFromPointer(pt.x, pt.y);
+        if (phase.hasRail) {
+          const sol = P.solveRailAndTempFromPointer(pt.x, pt.y, phase.railMinX, phase.railMaxX, state.anchorX);
+          state.targetAnchorX = sol.anchorX;
+          state.targetTemp = sol.temp;
+        } else {
+          state.targetTemp = P.tempFromPointer(pt.x, pt.y, ax);
+        }
       }
     });
 
@@ -863,10 +1054,12 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.startP1Btn.addEventListener('click', () => launchPhase(1, 'playing'));
     dom.startP2Btn.addEventListener('click', () => launchPhase(2, 'playing'));
     dom.startP3Btn.addEventListener('click', () => launchPhase(3, 'playing'));
+    dom.startP4Btn.addEventListener('click', () => launchPhase(4, 'playing'));
     dom.navP1.addEventListener('click', () => launchPhase(1, 'playing'));
     dom.navP2.addEventListener('click', () => launchPhase(2, 'playing'));
     dom.navP3.addEventListener('click', () => launchPhase(3, 'playing'));
-    dom.nextPhaseBtn.addEventListener('click', () => launchPhase(Math.min(3, state.phaseId + 1), 'playing'));
+    dom.navP4.addEventListener('click', () => launchPhase(4, 'playing'));
+    dom.nextPhaseBtn.addEventListener('click', () => launchPhase(Math.min(4, state.phaseId + 1), 'playing'));
     dom.replayBtn.addEventListener('click', () => resetPhase('playing'));
     dom.sandboxBtn.addEventListener('click', enterSandbox);
     dom.resetBtn.addEventListener('click', () => resetPhase('playing'));
@@ -879,6 +1072,13 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.phaseCyanBtn.addEventListener('click', () => setThermalPhase('cyan'));
     dom.phaseAmberBtn.addEventListener('click', () => setThermalPhase('amber'));
     dom.phaseRedBtn.addEventListener('click', () => setThermalPhase('red'));
+
+    dom.railSlider.addEventListener('input', (e) => {
+      if (state.allLatched || !getPhase().hasRail) return;
+      A.ensureInit();
+      state.hasInteracted = true;
+      state.targetAnchorX = parseFloat(e.target.value);
+    });
 
     dom.scienceBtn.addEventListener('click', () => {
       state.showScienceOverlay = !state.showScienceOverlay;
@@ -915,6 +1115,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     };
     bindHold(dom.heatBtn, 'up');
     bindHold(dom.coolBtn, 'down');
+    bindHold(dom.railLeftBtn, 'left');
+    bindHold(dom.railRightBtn, 'right');
   }
 
   function init() {

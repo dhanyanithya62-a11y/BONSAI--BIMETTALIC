@@ -34,9 +34,14 @@ window.BonsaiGame = window.BonsaiGame || {};
     const targetGeos = P.getPhaseTargetsGeometry(phase);
     const activeIdx = P.getActiveTargetIndex(phase, state.activated);
     const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
-    const stripGeo = P.sampleStripGeometry(state.displayTemp);
+    const anchorX = phase.hasRail ? state.anchorX : C.STRIP_ANCHOR.x;
+    const stripGeo = P.sampleStripGeometry(state.displayTemp, C.STRIP_SEGMENTS, anchorX);
     const heat = P.heatRatio(state.displayTemp);
-    const zone = activeTarget ? P.getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
+    let zone = activeTarget ? P.getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
+    if (activeTarget && activeTarget.mode === 'spatial') {
+      const dist = Math.hypot(stripGeo.tip.x - activeTarget.pos.x, stripGeo.tip.y - activeTarget.pos.y);
+      zone = dist <= activeTarget.radius ? 'threshold' : dist <= activeTarget.radius * 2.4 ? 'approaching' : 'cool';
+    }
     const overallGlow = Math.max(state.lanternGlow, state.sideLanternGlow * 0.55);
 
     ctx.save();
@@ -56,16 +61,32 @@ window.BonsaiGame = window.BonsaiGame || {};
     }
 
     drawBonsaiPotAndTree(ctx, time, overallGlow);
+
+    // Phase 4 right-side wooden trellis support post for branch obstacles
+    if (phase.hasRail && phase.branches) {
+      drawBranchTrellis(ctx, phase.trellisX);
+    }
+
     drawThermalBrazier(
       ctx,
       heat,
       activeTarget ? state.displayTemp > activeTarget.high : false,
       time,
-      phase.hasSpectrum ? C.THERMAL_PHASES[state.thermalPhase] : null
+      phase.hasSpectrum ? C.THERMAL_PHASES[state.thermalPhase] : null,
+      phase.hasRail ? anchorX + 35 : C.BRAZIER_POS.x
     );
-    drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone);
-    drawStripAnchorPedestal(ctx, heat);
+    if (phase.hasRail) {
+      drawBrassRail(ctx, phase.railMinX, phase.railMaxX, anchorX);
+    } else {
+      drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone);
+    }
+    drawStripAnchorPedestal(ctx, heat, anchorX);
     drawHeatWisps(ctx, state.particles.heatWisps);
+
+    // Draw bonsai branch obstacles (behind latch jaws, interacting directly with strip)
+    if (phase.branches && phase.branches.length > 0) {
+      drawBonsaiBranches(ctx, phase.branches, state, time);
+    }
 
     // Draw target pedestals behind the bimetallic strip
     for (let i = 0; i < targetGeos.length; i++) {
@@ -95,6 +116,18 @@ window.BonsaiGame = window.BonsaiGame || {};
       if (openAmt < 0.99) {
         drawAmberBarrier(ctx, P.getBarrierGeometry(bDef), openAmt, state, time, true);
       }
+    }
+
+    // Crisp contact impact ring when the strip collides with a bonsai branch
+    if (state.branchHitPulse > 0.02 && state.branchHitPos) {
+      ctx.save();
+      const p = state.branchHitPulse;
+      ctx.strokeStyle = `rgba(255, 206, 98, ${p * 0.92})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(state.branchHitPos.x, state.branchHitPos.y, 10 + (1 - p) * 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     drawSparksAndBursts(ctx, state.particles);
@@ -361,7 +394,7 @@ window.BonsaiGame = window.BonsaiGame || {};
    * 3. RECESSED COPPER CIRCUIT TRACES (Support 1 or 2 Sequential Circuits)
    * ===================================================================== */
   function drawCopperCircuitTraces(ctx, phase, targetGeos, state, time) {
-    if (phase.id === 1) {
+    if (phase.id === 1 || phase.id === 4) {
       const t0 = targetGeos[0];
       const energized = Boolean(state.activated[0]);
       const prog = energized ? 1 : state.latchHoldProgress;
@@ -873,8 +906,8 @@ window.BonsaiGame = window.BonsaiGame || {};
   /* =====================================================================
    * 6. CERAMIC THERMAL BRAZIER
    * ===================================================================== */
-  function drawThermalBrazier(ctx, heat, isOver, time, spectrumPal) {
-    const bx = C.BRAZIER_POS.x;
+  function drawThermalBrazier(ctx, heat, isOver, time, spectrumPal, overrideX) {
+    const bx = overrideX !== undefined ? overrideX : C.BRAZIER_POS.x;
     const by = C.BRAZIER_POS.y;
 
     ctx.save();
@@ -1029,10 +1062,147 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 8. BRASS STRIP ANCHOR PEDESTAL
+   * 8. BRASS STRIP ANCHOR PEDESTAL (+ Phase 4 Sliding Terrace Rail)
    * ===================================================================== */
-  function drawStripAnchorPedestal(ctx, heat) {
-    const ax = C.STRIP_ANCHOR.x;
+  function drawBrassRail(ctx, minX, maxX, curX) {
+    const ry = C.STRIP_ANCHOR.y + 52;
+    ctx.save();
+    // Recessed stone track bed
+    ctx.fillStyle = '#5c584e';
+    ctx.beginPath();
+    ctx.roundRect(minX - 52, ry - 4, (maxX - minX) + 104, 18, 8);
+    ctx.fill();
+
+    // Gleaming inlaid brass guide bar
+    const rg = ctx.createLinearGradient(0, ry, 0, ry + 10);
+    rg.addColorStop(0, '#f2ca7e');
+    rg.addColorStop(0.55, '#c48a3a');
+    rg.addColorStop(1, '#7a5220');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.roundRect(minX - 42, ry + 1, (maxX - minX) + 84, 8, 4);
+    ctx.fill();
+
+    // End stop brass caps
+    [minX - 44, maxX + 36].forEach((ex) => {
+      ctx.fillStyle = '#473e34';
+      ctx.beginPath();
+      ctx.roundRect(ex, ry - 8, 12, 24, 4);
+      ctx.fill();
+    });
+
+    // Subtle tiny directional ticks under carriage
+    ctx.fillStyle = 'rgba(255, 242, 206, 0.5)';
+    ctx.beginPath();
+    ctx.arc(curX - 14, ry + 5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(72, 66, 54, 0.72)';
+    ctx.textAlign = 'center';
+    ctx.fillText('← SLIDE (A / D) →', (minX + maxX) * 0.5 - 10, ry + 26);
+    ctx.restore();
+  }
+
+  function drawBranchTrellis(ctx, tx) {
+    ctx.save();
+    // Slender cedar garden stake supporting the right-hand bonsai branch obstacles
+    const g = ctx.createLinearGradient(tx - 8, 0, tx + 10, 0);
+    g.addColorStop(0, '#5a3d27');
+    g.addColorStop(0.5, '#865e3e');
+    g.addColorStop(1, '#4b311e');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.roundRect(tx - 6, 240, 14, 272, 6);
+    ctx.fill();
+
+    // Bamboo tie wraps
+    [280, 402].forEach((wy) => {
+      ctx.fillStyle = '#c8a164';
+      ctx.fillRect(tx - 8, wy - 6, 18, 12);
+      ctx.strokeStyle = '#6c4d26';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(tx - 8, wy - 6, 18, 12);
+    });
+    drawStoneBlock(ctx, tx - 18, 492, 38, 18, 5);
+    ctx.restore();
+  }
+
+  function drawBonsaiBranches(ctx, branches, state, time) {
+    for (let i = 0; i < branches.length; i++) {
+      const b = branches[i];
+      const isHit = state.hitBranchId === b.id && state.branchHitPulse > 0.02;
+      const shakeY = isHit ? Math.sin(time * 68) * 3.8 * state.branchHitPulse : 0;
+
+      ctx.save();
+      ctx.translate(0, shakeY);
+
+      // Soft warm highlight outline right when brushed
+      if (isHit) {
+        ctx.strokeStyle = `rgba(255, 198, 92, ${0.55 * state.branchHitPulse})`;
+        ctx.lineWidth = b.r * 2 + 12;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.stroke();
+      }
+
+      // Drop shadow for crisp readability against morning sky
+      ctx.strokeStyle = 'rgba(42, 32, 22, 0.16)';
+      ctx.lineWidth = b.r * 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1 + 6);
+      ctx.lineTo(b.x2, b.y2 + 6);
+      ctx.stroke();
+
+      // Main dark bark capsule
+      ctx.strokeStyle = '#4e3523';
+      ctx.lineWidth = b.r * 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+
+      // Sunlit bark highlight ridge
+      ctx.strokeStyle = '#7e593d';
+      ctx.lineWidth = b.r * 0.65;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1 - 2.5);
+      ctx.lineTo(b.x2, b.y2 - 2.5);
+      ctx.stroke();
+
+      // Tapered organic twig end & tiny moss/leaf tufts
+      const angle = Math.atan2(b.y2 - b.y1, b.x2 - b.x1);
+      for (let li = 0; li < b.leaves.length; li++) {
+        const lf = b.leaves[li];
+        const lx = lerp(b.x1, b.x2, lf.t);
+        const ly = lerp(b.y1, b.y2, lf.t);
+        const la = angle + lf.side * 1.15 + Math.sin(time * 1.6 + i + li) * 0.06;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(la);
+        ctx.fillStyle = li % 2 === 0 ? '#5b8248' : '#7ba659';
+        ctx.beginPath();
+        ctx.ellipse(lf.size * 0.9, 0, lf.size, lf.size * 0.48, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Small tip cap bud so collision boundary feels 100% honest & visible
+      ctx.fillStyle = '#89ad61';
+      ctx.beginPath();
+      ctx.arc(b.x2, b.y2, b.r * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawStripAnchorPedestal(ctx, heat, overrideX) {
+    const ax = overrideX !== undefined ? overrideX : C.STRIP_ANCHOR.x;
     const ay = C.STRIP_ANCHOR.y;
 
     ctx.save();
@@ -1345,6 +1515,19 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fill();
     ctx.stroke();
 
+    // Soft dashed capture ring for Phase 4 spatial Canopy Latch
+    if (tg.def.mode === 'spatial' && !done) {
+      ctx.save();
+      ctx.strokeStyle = readyGlow ? 'rgba(255, 212, 102, 0.85)' : 'rgba(218, 152, 52, 0.48)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(tg.center.x, tg.center.y, tg.def.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // Radial hold-to-snap progress ring on the currently active latch
     if (isCurrent && state.latchHoldProgress > 0.01) {
       const r = 34;
@@ -1445,10 +1628,10 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.textAlign = off.align;
     ctx.textBaseline = 'middle';
 
-    let labelText = state.phaseId === 1 ? 'CIRCUIT LATCH' : `${tg.def.num} LATCH`;
+    let labelText = state.phaseId === 1 ? 'CIRCUIT LATCH' : state.phaseId === 4 ? 'CANOPY LATCH' : `${tg.def.num} LATCH`;
     let color = 'rgba(56, 70, 68, 0.78)';
     if (done) {
-      labelText = state.phaseId === 1 ? 'LATCH LOCKED' : `${tg.def.num} ACTIVE ✓`;
+      labelText = state.phaseId === 1 || state.phaseId === 4 ? 'LATCH LOCKED' : `${tg.def.num} ACTIVE ✓`;
       color = '#3b6d31';
     } else if (locked) {
       labelText = `${tg.def.num} LOCKED`;
@@ -1612,11 +1795,13 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const text = phaseId === 3
-      ? 'Match CYAN (Z) & Warm ↑'
-      : phaseId === 2
-        ? 'Warm to ① (44–54°C) First'
-        : 'Hold W / ↑ or Drag Tip ↑';
+    const text = phaseId === 4
+      ? '← Slide Left (A) & Warm ↑'
+      : phaseId === 3
+        ? 'Match CYAN (Z) & Warm ↑'
+        : phaseId === 2
+          ? 'Warm to ① (44–54°C) First'
+          : 'Hold W / ↑ or Drag Tip ↑';
     ctx.fillText(text, tip.x - 117, tip.y - 40 + bob * 0.35);
     ctx.restore();
   }

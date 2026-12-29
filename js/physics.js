@@ -15,8 +15,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     return -C.CURVATURE_GAIN * (temp - C.T_AMBIENT);
   }
 
-  function sampleArcPoint(s, kappa) {
-    const x0 = C.STRIP_ANCHOR.x;
+  function sampleArcPoint(s, kappa, anchorX) {
+    const x0 = anchorX !== undefined ? anchorX : C.STRIP_ANCHOR.x;
     const y0 = C.STRIP_ANCHOR.y;
     const t0 = C.STRIP_BASE_ANGLE;
     const theta = t0 + kappa * s;
@@ -42,18 +42,18 @@ window.BonsaiGame = window.BonsaiGame || {};
     };
   }
 
-  function tipAtTemp(temp) {
-    return sampleArcPoint(C.STRIP_LENGTH, curvatureAtTemp(temp));
+  function tipAtTemp(temp, anchorX) {
+    return sampleArcPoint(C.STRIP_LENGTH, curvatureAtTemp(temp), anchorX);
   }
 
-  function sampleStripGeometry(temp, segs) {
+  function sampleStripGeometry(temp, segs, anchorX) {
     const count = segs || C.STRIP_SEGMENTS;
     const kappa = curvatureAtTemp(temp);
     const pts = [];
     for (let i = 0; i <= count; i++) {
       const u = i / count;
       const s = u * C.STRIP_LENGTH;
-      const p = sampleArcPoint(s, kappa);
+      const p = sampleArcPoint(s, kappa, anchorX);
       p.u = u;
       p.s = s;
       pts.push(p);
@@ -62,9 +62,66 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
-   * Compute geometry for a single target definition.
+   * Shortest distance from point (px, py) to segment (x1, y1)-(x2, y2).
+   */
+  function distPointToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const l2 = dx * dx + dy * dy;
+    if (l2 === 0) {
+      return { dist: Math.hypot(px - x1, py - y1), cx: x1, cy: y1 };
+    }
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+    const cx = x1 + t * dx;
+    const cy = y1 + t * dy;
+    return { dist: Math.hypot(px - cx, py - cy), cx, cy };
+  }
+
+  /**
+   * Detect collision between the full curved bimetallic strip body/tip and
+   * all capsule-shaped bonsai branch obstacles.
+   * Returns null if clear, or { branch, point, contactX, contactY, dist, penetration }.
+   */
+  function checkBranchCollision(anchorX, temp, branches) {
+    if (!branches || branches.length === 0) return null;
+    const geo = sampleStripGeometry(temp, 30, anchorX);
+    const stripHalf = C.STRIP_THICKNESS * 0.5;
+    let deepest = null;
+
+    for (let bi = 0; bi < branches.length; bi++) {
+      const b = branches[bi];
+      const threshold = b.r + stripHalf;
+      for (let pi = 0; pi < geo.points.length; pi++) {
+        const p = geo.points[pi];
+        const res = distPointToSegment(p.x, p.y, b.x1, b.y1, b.x2, b.y2);
+        const pen = threshold - res.dist;
+        if (pen > 0 && (!deepest || pen > deepest.penetration)) {
+          deepest = {
+            branch: b,
+            point: p,
+            contactX: (p.x + res.cx) * 0.5,
+            contactY: (p.y + res.cy) * 0.5,
+            dist: res.dist,
+            penetration: pen,
+          };
+        }
+      }
+    }
+    return deepest;
+  }
+
+  /**
+   * Compute geometry for a single target definition (arc-based OR 2D spatial).
    */
   function getTargetGeometry(target) {
+    if (target.mode === 'spatial' && target.pos) {
+      return {
+        def: target,
+        low: target.pos,
+        center: target.pos,
+        high: target.pos,
+      };
+    }
     return {
       def: target,
       low: tipAtTemp(target.low),
@@ -130,13 +187,13 @@ window.BonsaiGame = window.BonsaiGame || {};
     return best;
   }
 
-  function tempFromPointer(wx, wy) {
+  function tempFromPointer(wx, wy, anchorX) {
     let bestTemp = C.T_MIN;
     let bestDistSq = Infinity;
     const steps = 190;
     for (let i = 0; i <= steps; i++) {
       const t = C.T_MIN + (i / steps) * (C.T_MAX - C.T_MIN);
-      const p = tipAtTemp(t);
+      const p = tipAtTemp(t, anchorX);
       const dx = wx - p.x;
       const dy = wy - p.y;
       const d2 = dx * dx + dy * dy;
@@ -146,6 +203,50 @@ window.BonsaiGame = window.BonsaiGame || {};
       }
     }
     return bestTemp;
+  }
+
+  /**
+   * Given a 2D pointer coordinate in Phase 4, find the closest (anchorX, temp)
+   * pair whose strip tip reaches toward the cursor smoothly.
+   */
+  function solveRailAndTempFromPointer(wx, wy, railMinX, railMaxX, currentAnchorX) {
+    let bestTemp = C.T_MIN;
+    let bestDistSq = Infinity;
+    // Match height via temperature using current anchor first
+    for (let i = 0; i <= 140; i++) {
+      const t = C.T_MIN + (i / 140) * (C.T_MAX - C.T_MIN);
+      const p = tipAtTemp(t, currentAnchorX);
+      const dy = wy - p.y;
+      const d2 = dy * dy;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestTemp = t;
+      }
+    }
+    // Then shift rail anchor horizontally so the tip tracks cursor X cleanly
+    const baseTip = tipAtTemp(bestTemp, 0);
+    const desiredAnchorX = Math.max(railMinX, Math.min(railMaxX, wx - baseTip.x));
+    return { anchorX: desiredAnchorX, temp: bestTemp };
+  }
+
+  /**
+   * Spawn a small scatter of organic olive-green leaf chips on branch collision.
+   */
+  function spawnLeafBurst(particles, x, y) {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 28 + Math.random() * 68;
+      particles.bursts.push({
+        x: x + (Math.random() - 0.5) * 14,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 28,
+        life: 0,
+        maxLife: 0.55 + Math.random() * 0.45,
+        size: 2.6 + Math.random() * 2.8,
+        color: i % 2 === 0 ? '#7da657' : '#a9c97b',
+      });
+    }
   }
 
   function heatRatio(temp) {
@@ -269,11 +370,16 @@ window.BonsaiGame = window.BonsaiGame || {};
 
   function updateParticles(particles, dt, state) {
     const ratio = heatRatio(state.stripTemp);
-    const tip = tipAtTemp(state.displayTemp);
     const phase = C.PHASES[state.phaseId];
+    const ax = phase.hasRail ? state.anchorX : C.STRIP_ANCHOR.x;
+    const tip = tipAtTemp(state.displayTemp, ax);
     const activeIdx = getActiveTargetIndex(phase, state.activated);
     const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
-    const zone = activeTarget ? getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
+    let zone = activeTarget ? getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
+    if (activeTarget && activeTarget.mode === 'spatial') {
+      const d = Math.hypot(tip.x - activeTarget.pos.x, tip.y - activeTarget.pos.y);
+      zone = d <= activeTarget.radius ? 'threshold' : d <= activeTarget.radius * 2.4 ? 'approaching' : 'cool';
+    }
 
     const breezeBoost = state.allLatched ? 1.25 : 1.0;
     for (let i = 0; i < particles.petals.length; i++) {
@@ -293,8 +399,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     if (ratio > 0.14 && Math.random() < dt * (2.5 + ratio * 10)) {
       const fromStrip = Math.random() < 0.45;
       const sx = fromStrip
-        ? C.STRIP_ANCHOR.x + 20 + Math.random() * 140
-        : C.BRAZIER_POS.x + (Math.random() - 0.5) * 62;
+        ? ax + 20 + Math.random() * 140
+        : ax + 35 + (Math.random() - 0.5) * 62;
       const sy = fromStrip
         ? C.STRIP_ANCHOR.y - Math.random() * 35
         : C.BRAZIER_POS.y - 16;
@@ -356,12 +462,15 @@ window.BonsaiGame = window.BonsaiGame || {};
     sampleArcPoint,
     tipAtTemp,
     sampleStripGeometry,
+    distPointToSegment,
+    checkBranchCollision,
     getTargetGeometry,
     getLatchGeometry,
     getPhaseTargetsGeometry,
     getBarrierGeometry,
     getBlockingBarrier,
     tempFromPointer,
+    solveRailAndTempFromPointer,
     heatRatio,
     strainInfo,
     getActiveTargetIndex,
@@ -370,6 +479,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     createParticles,
     spawnCelebrationBurst,
     spawnBarrierDissolve,
+    spawnLeafBurst,
     updateParticles,
   };
 })(window.BonsaiGame);

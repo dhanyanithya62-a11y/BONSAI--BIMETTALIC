@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bonsai Bimetallic — Phase 3: Colour Gate</title>
+  <title>Bonsai Bimetallic — Phase 4: Branch Crossing</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -16,42 +16,43 @@
         <p class="eyebrow">BONSAI TERRACE · THERMAL PUZZLE</p>
         <h1 class="game-title">Bonsai Bimetallic</h1>
         <p class="subtitle">
-          Bend a single brass-and-invar strip across the sunlit terrace.
-          Match <strong>Cyan</strong>, <strong>Amber</strong>, and <strong>Red</strong> thermal phases in Phase 3 to open each barrier and avoid incorrect contact.
+          Bend a brass-and-invar strip across the sunlit terrace.
+          In Phase 4, slide along the brass rail and weave cleanly around the bonsai branch obstacles into the canopy latch.
         </p>
 
         <div class="feature-pills">
-          <span class="pill-cyan">Cyan Gate</span>
-          <span class="pill-amber">Amber Gate</span>
-          <span class="pill-red">Red Gate</span>
-          <span>3 Integrity Seals</span>
+          <span>Branch Obstacles</span>
+          <span>Collision Detection</span>
+          <span>Rail + Bend Control</span>
         </div>
 
         <div class="title-actions">
-          <button id="start-p1-btn" class="secondary-btn compact" type="button">1 · First Bend</button>
-          <button id="start-p2-btn" class="secondary-btn compact" type="button">2 · Dual Circuit</button>
-          <button id="start-p3-btn" class="primary-btn" type="button">Play Phase 3 · Colour Gate</button>
+          <button id="start-p1-btn" class="secondary-btn compact" type="button">1 · Bend</button>
+          <button id="start-p2-btn" class="secondary-btn compact" type="button">2 · Dual</button>
+          <button id="start-p3-btn" class="secondary-btn compact" type="button">3 · Colour</button>
+          <button id="start-p4-btn" class="primary-btn" type="button">Play Phase 4 · Branch Crossing</button>
         </div>
       </div>
     </section>
 
     <!-- Minimal Translucent Gameplay HUD -->
     <div id="hud" class="hud hidden">
-      <!-- Top Bar -->
       <header class="hud-top">
         <div class="phase-bar">
           <div class="phase-chip">
-            <span id="hud-phase-tag" class="phase-tag">PHASE 3</span>
-            <span id="hud-phase-name" class="phase-name">Colour Gate</span>
+            <span id="hud-phase-tag" class="phase-tag">PHASE 4</span>
+            <span id="hud-phase-name" class="phase-name">Branch Crossing</span>
             <span class="divider">·</span>
-            <span id="activation-count" class="count-pill">0 / 3</span>
-            <span id="integrity-chip" class="integrity-pill">Seals ●●●</span>
+            <span id="activation-count" class="count-pill">0 / 1</span>
+            <span id="integrity-chip" class="integrity-pill hidden">Seals ●●●</span>
+            <span id="branch-chip" class="integrity-pill">Hits 0</span>
           </div>
 
           <div class="phase-switch" aria-label="Select phase">
             <button id="nav-p1" class="switch-btn" type="button" title="Phase 1: First Bend (1)">1</button>
             <button id="nav-p2" class="switch-btn" type="button" title="Phase 2: Dual Circuit (2)">2</button>
-            <button id="nav-p3" class="switch-btn active" type="button" title="Phase 3: Colour Gate (3)">3</button>
+            <button id="nav-p3" class="switch-btn" type="button" title="Phase 3: Colour Gate (3)">3</button>
+            <button id="nav-p4" class="switch-btn active" type="button" title="Phase 4: Branch Crossing (4)">4</button>
           </div>
         </div>
 
@@ -68,37 +69,34 @@
         </div>
       </header>
 
-      <!-- Compact Dynamic Onboarding Checklist (Left) -->
       <aside class="steps-card" aria-label="Phase goals">
         <div id="step-1" class="step-row">
           <span class="step-dot"></span>
-          <span id="step-1-text"><strong>Open Cyan Gate</strong> match <kbd>Z</kbd> (46°C)</span>
+          <span id="step-1-text"><strong>Pass Lower Twig</strong> slide <kbd>A</kbd> left</span>
         </div>
         <div id="step-2" class="step-row">
           <span class="step-dot"></span>
-          <span id="step-2-text"><strong>Open Amber Gate</strong> match <kbd>X</kbd> (73°C)</span>
+          <span id="step-2-text"><strong>Clear Mid Branch</strong> slide <kbd>D</kbd> right</span>
         </div>
         <div id="step-3" class="step-row">
           <span class="step-dot"></span>
-          <span id="step-3-text"><strong>Open Red Gate</strong> match <kbd>C</kbd> (98°C)</span>
+          <span id="step-3-text"><strong>Reach Canopy Latch</strong> hold / <kbd>Space</kbd></span>
         </div>
       </aside>
 
-      <!-- Free Observe Banner -->
       <div id="sandbox-banner" class="sandbox-banner hidden">
-        <span>Free Observe Mode — experiment with thermal phase &amp; curvature</span>
-        <button id="unlatch-btn" class="mini-btn hidden" type="button">Reset Gates</button>
+        <span>Free Observe Mode — experiment freely on the terrace</span>
+        <button id="unlatch-btn" class="mini-btn hidden" type="button">Reset Latch</button>
       </div>
 
-      <!-- Bottom Thermal Control Dock -->
       <footer class="control-dock" aria-label="Thermal bending controls">
         <div class="temp-summary">
           <div id="temp-readout" class="temp-value">20°C</div>
-          <div id="zone-badge" class="zone-badge zone-cool">Cool — Straight</div>
+          <div id="zone-badge" class="zone-badge zone-cool">Weave Around Branches</div>
         </div>
 
-        <!-- Thermal Phase Colour Selector (Visible in Phase 3) -->
-        <div id="spectrum-group" class="spectrum-group" aria-label="Thermal phase selector">
+        <!-- Thermal Phase Colour Selector (Phase 3 only) -->
+        <div id="spectrum-group" class="spectrum-group hidden" aria-label="Thermal phase selector">
           <button id="phase-cyan-btn" class="phase-gem cyan" type="button" title="Cyan thermal phase (Z)">
             <span class="gem-dot"></span>Z
           </button>
@@ -108,6 +106,22 @@
           <button id="phase-red-btn" class="phase-gem red" type="button" title="Red thermal phase (C)">
             <span class="gem-dot"></span>C
           </button>
+        </div>
+
+        <!-- Horizontal Rail Slide Selector (Phase 4 only) -->
+        <div id="rail-group" class="rail-group" aria-label="Terrace rail position">
+          <button id="rail-left-btn" class="step-btn rail-btn" type="button" title="Slide left (A / ←)">◀</button>
+          <input
+            id="rail-slider"
+            class="rail-slider"
+            type="range"
+            min="430"
+            max="590"
+            step="1"
+            value="500"
+            aria-label="Terrace rail slide position"
+          />
+          <button id="rail-right-btn" class="step-btn rail-btn" type="button" title="Slide right (D / →)">▶</button>
         </div>
 
         <div class="slider-group">
@@ -140,13 +154,13 @@
         </div>
 
         <button id="latch-btn" class="latch-btn" type="button" disabled>
-          CYAN (46°C)
+          Guide to Latch
         </button>
 
         <div class="key-hints">
           <span><kbd>W</kbd>/<kbd>S</kbd> Bend</span>
-          <span><kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> Colour</span>
-          <span><kbd>Space</kbd> Open</span>
+          <span id="key-hint-mid"><kbd>A</kbd>/<kbd>D</kbd> Slide</span>
+          <span><kbd>Space</kbd> Snap</span>
         </div>
       </footer>
     </div>
@@ -154,26 +168,26 @@
     <!-- Completion / Overload Overlay -->
     <section id="complete-overlay" class="overlay hidden">
       <div class="card complete-card">
-        <p id="complete-eyebrow" class="eyebrow">PHASE 3 COMPLETE</p>
-        <h2 id="complete-title" class="complete-title">Spectrum Harmonized</h2>
-        <div id="complete-badge" class="rating-badge">Prism Master</div>
+        <p id="complete-eyebrow" class="eyebrow">PHASE 4 COMPLETE</p>
+        <h2 id="complete-title" class="complete-title">Canopy Threaded</h2>
+        <div id="complete-badge" class="rating-badge">Zero-Touch Flow</div>
 
         <div class="stats-grid">
           <div class="stat-item">
-            <span id="stat-1-label" class="stat-label">Gates Open</span>
-            <span id="stat-1-val" class="stat-val">3 / 3</span>
+            <span id="stat-1-label" class="stat-label">Branch Hits</span>
+            <span id="stat-1-val" class="stat-val">0</span>
           </div>
           <div class="stat-item">
             <span id="stat-2-label" class="stat-label">Time</span>
-            <span id="stat-2-val" class="stat-val">11.2s</span>
+            <span id="stat-2-val" class="stat-val">12.4s</span>
           </div>
           <div class="stat-item">
-            <span id="stat-3-label" class="stat-label">Wrong Hits</span>
-            <span id="stat-3-val" class="stat-val">0</span>
+            <span id="stat-3-label" class="stat-label">Latch Temp</span>
+            <span id="stat-3-val" class="stat-val">92°C</span>
           </div>
           <div class="stat-item">
-            <span id="stat-4-label" class="stat-label">Seals Left</span>
-            <span id="stat-4-val" class="stat-val">3 / 3</span>
+            <span id="stat-4-label" class="stat-label">Rail Pos</span>
+            <span id="stat-4-val" class="stat-val">528</span>
           </div>
         </div>
 
@@ -181,7 +195,7 @@
 
         <div class="complete-actions">
           <button id="sandbox-btn" class="secondary-btn" type="button">Free Observe</button>
-          <button id="replay-btn" class="secondary-btn" type="button">Replay Phase 3</button>
+          <button id="replay-btn" class="secondary-btn" type="button">Replay Phase 4</button>
           <button id="next-phase-btn" class="primary-btn hidden" type="button">Next →</button>
         </div>
       </div>
