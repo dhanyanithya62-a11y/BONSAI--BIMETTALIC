@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bonsai Bimetallic — Phase 5: Heat Timing</title>
+  <title>Bonsai Bimetallic — Phase 6: Split Terrace</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -16,14 +16,13 @@
         <p class="eyebrow">BONSAI TERRACE · THERMAL PUZZLE</p>
         <h1 class="game-title">Bonsai Bimetallic</h1>
         <p class="subtitle">
-          Bend a brass-and-invar strip across the sunlit terrace.
-          In Phase 5, watch the visible heat meter and lock into the narrow 80°C–84°C range before the 20s countdown ends.
+          Master thermal bending across six terrace trials. In Phase 6, guide two independent strips on the split terrace to activate both circuit targets.
         </p>
 
         <div class="feature-pills">
-          <span>Visible Heat Meter</span>
-          <span>Narrow 80–84°C Range</span>
-          <span>20s Countdown Timer</span>
+          <span>2 Split Lanes</span>
+          <span>Separate Thermal Pathways</span>
+          <span>2 Circuit Targets</span>
         </div>
 
         <div class="title-actions">
@@ -31,7 +30,8 @@
           <button id="start-p2-btn" class="secondary-btn compact" type="button">2 · Dual</button>
           <button id="start-p3-btn" class="secondary-btn compact" type="button">3 · Colour</button>
           <button id="start-p4-btn" class="secondary-btn compact" type="button">4 · Branch</button>
-          <button id="start-p5-btn" class="primary-btn" type="button">Play Phase 5 · Heat Timing</button>
+          <button id="start-p5-btn" class="secondary-btn compact" type="button">5 · Timing</button>
+          <button id="start-p6-btn" class="primary-btn" type="button">Play Phase 6 · Split Terrace</button>
         </div>
       </div>
     </section>
@@ -41,13 +41,13 @@
       <header class="hud-top">
         <div class="phase-bar">
           <div class="phase-chip">
-            <span id="hud-phase-tag" class="phase-tag">PHASE 5</span>
-            <span id="hud-phase-name" class="phase-name">Heat Timing</span>
+            <span id="hud-phase-tag" class="phase-tag">PHASE 6</span>
+            <span id="hud-phase-name" class="phase-name">Split Terrace</span>
             <span class="divider">·</span>
-            <span id="activation-count" class="count-pill">0 / 1</span>
+            <span id="activation-count" class="count-pill">0 / 2</span>
             <span id="integrity-chip" class="integrity-pill hidden">Seals ●●●</span>
             <span id="branch-chip" class="integrity-pill hidden">Hits 0</span>
-            <span id="timer-chip" class="integrity-pill timer-pill">⏱ 20.0s</span>
+            <span id="timer-chip" class="integrity-pill timer-pill hidden">⏱ 20.0s</span>
           </div>
 
           <div class="phase-switch" aria-label="Select phase">
@@ -55,7 +55,8 @@
             <button id="nav-p2" class="switch-btn" type="button" title="Phase 2: Dual Circuit (2)">2</button>
             <button id="nav-p3" class="switch-btn" type="button" title="Phase 3: Colour Gate (3)">3</button>
             <button id="nav-p4" class="switch-btn" type="button" title="Phase 4: Branch Crossing (4)">4</button>
-            <button id="nav-p5" class="switch-btn active" type="button" title="Phase 5: Heat Timing (5)">5</button>
+            <button id="nav-p5" class="switch-btn" type="button" title="Phase 5: Heat Timing (5)">5</button>
+            <button id="nav-p6" class="switch-btn active" type="button" title="Phase 6: Split Terrace (6)">6</button>
           </div>
         </div>
 
@@ -75,30 +76,30 @@
       <aside class="steps-card" aria-label="Phase goals">
         <div id="step-1" class="step-row">
           <span class="step-dot"></span>
-          <span id="step-1-text"><strong>Pass Lower Twig</strong> slide <kbd>A</kbd> left</span>
+          <span id="step-1-text"><strong>Activate West ①</strong> <kbd>W</kbd>/<kbd>S</kbd> (54–64°C)</span>
         </div>
         <div id="step-2" class="step-row">
           <span class="step-dot"></span>
-          <span id="step-2-text"><strong>Clear Mid Branch</strong> slide <kbd>D</kbd> right</span>
+          <span id="step-2-text"><strong>Activate East ②</strong> <kbd>↑</kbd>/<kbd>↓</kbd> (80–90°C)</span>
         </div>
         <div id="step-3" class="step-row">
           <span class="step-dot"></span>
-          <span id="step-3-text"><strong>Reach Canopy Latch</strong> hold / <kbd>Space</kbd></span>
+          <span id="step-3-text"><strong>Unite Both Lanes</strong> 2 / 2 targets</span>
         </div>
       </aside>
 
       <div id="sandbox-banner" class="sandbox-banner hidden">
         <span>Free Observe Mode — experiment freely on the terrace</span>
-        <button id="unlatch-btn" class="mini-btn hidden" type="button">Reset Latch</button>
+        <button id="unlatch-btn" class="mini-btn hidden" type="button">Reset Latches</button>
       </div>
 
-      <footer class="control-dock" aria-label="Thermal bending controls">
+      <!-- Single-Lane Dock (Phases 1–5) -->
+      <footer id="single-dock-controls" class="control-dock hidden" aria-label="Thermal bending controls">
         <div class="temp-summary">
           <div id="temp-readout" class="temp-value">20°C</div>
-          <div id="zone-badge" class="zone-badge zone-cool">Weave Around Branches</div>
+          <div id="zone-badge" class="zone-badge zone-cool">Cool — Straight</div>
         </div>
 
-        <!-- Thermal Phase Colour Selector (Phase 3 only) -->
         <div id="spectrum-group" class="spectrum-group hidden" aria-label="Thermal phase selector">
           <button id="phase-cyan-btn" class="phase-gem cyan" type="button" title="Cyan thermal phase (Z)">
             <span class="gem-dot"></span>Z
@@ -111,7 +112,6 @@
           </button>
         </div>
 
-        <!-- Horizontal Rail Slide Selector (Phase 4 only) -->
         <div id="rail-group" class="rail-group hidden" aria-label="Terrace rail position">
           <button id="rail-left-btn" class="step-btn rail-btn" type="button" title="Slide left (A / ←)">◀</button>
           <input
@@ -157,40 +157,71 @@
         </div>
 
         <button id="latch-btn" class="latch-btn" type="button" disabled>
-          Guide to Latch
+          Latch
         </button>
 
         <div class="key-hints">
           <span><kbd>W</kbd>/<kbd>S</kbd> Bend</span>
-          <span id="key-hint-mid"><kbd>A</kbd>/<kbd>D</kbd> Slide</span>
+          <span id="key-hint-mid"><kbd>Shift</kbd> Fine</span>
           <span><kbd>Space</kbd> Snap</span>
+        </div>
+      </footer>
+
+      <!-- Dual-Lane Split Terrace Dock (Phase 6) -->
+      <footer id="split-dock-controls" class="control-dock split-dock" aria-label="Dual-lane thermal controls">
+        <div class="lane-control west">
+          <div class="lane-meta">
+            <span class="lane-title">WEST ①</span>
+            <span id="west-readout" class="lane-temp">20°C</span>
+            <span id="west-status" class="zone-badge zone-cool">54–64°C</span>
+          </div>
+          <div class="split-slider-wrap">
+            <div class="split-band west-band"></div>
+            <input id="west-slider" class="temp-slider" type="range" min="20" max="115" step="0.5" value="20" aria-label="West lane temperature" />
+          </div>
+          <span class="lane-keys"><kbd>W</kbd>/<kbd>S</kbd> or drag left</span>
+        </div>
+
+        <div class="split-sep"></div>
+
+        <div class="lane-control east">
+          <div class="lane-meta">
+            <span class="lane-title">EAST ②</span>
+            <span id="east-readout" class="lane-temp">20°C</span>
+            <span id="east-status" class="zone-badge zone-cool">80–90°C</span>
+          </div>
+          <div class="split-slider-wrap">
+            <div class="split-band east-band"></div>
+            <input id="east-slider" class="temp-slider" type="range" min="20" max="115" step="0.5" value="20" aria-label="East lane temperature" />
+          </div>
+          <span class="lane-keys"><kbd>↑</kbd>/<kbd>↓</kbd> or drag right</span>
         </div>
       </footer>
     </div>
 
-    <!-- Completion / Overload Overlay -->
+    <!-- Completion / Overload / Timeout Overlay -->
     <section id="complete-overlay" class="overlay hidden">
       <div class="card complete-card">
-        <p id="complete-eyebrow" class="eyebrow">PHASE 4 COMPLETE</p>
-        <h2 id="complete-title" class="complete-title">Canopy Threaded</h2>
-        <div id="complete-badge" class="rating-badge">Zero-Touch Flow</div>
+        <p id="complete-eyebrow" class="eyebrow">PHASE 6 COMPLETE</p>
+        <h2 id="complete-title" class="complete-title">Dual Terraces United</h2>
+        <div id="complete-badge" class="rating-badge">Dual Master</div>
 
         <div class="stats-grid">
           <div class="stat-item">
-            <span id="stat-1-label" class="stat-label">Branch Hits</span>
-            <span id="stat-1-val" class="stat-val">0</span>
+            <span id="stat-1-label" class="stat-label">Targets</span>
+            <span id="stat-1-val" class="stat-val">2 / 2</span>
           </div>
           <div class="stat-item">
             <span id="stat-2-label" class="stat-label">Time</span>
-            <span id="stat-2-val" class="stat-val">12.4s</span>
+            <span id="stat-2-val" class="stat-val">10.4s</span>
           </div>
           <div class="stat-item">
-            <span id="stat-3-label" class="stat-label">Latch Temp</span>
-            <span id="stat-3-val" class="stat-val">92°C</span>
+            <span id="stat-3-label" class="stat-label">West ①</span>
+            <span id="stat-3-val" class="stat-val">59.0°C</span>
           </div>
           <div class="stat-item">
-            <span id="stat-4-label" class="stat-label">Rail Pos</span>
-            <span id="stat-4-val" class="stat-val">528</span>
+            <span id="stat-4-label" class="stat-label">East ②</span>
+            <span id="stat-4-val" class="stat-val">85.0°C</span>
           </div>
         </div>
 
@@ -198,7 +229,7 @@
 
         <div class="complete-actions">
           <button id="sandbox-btn" class="secondary-btn" type="button">Free Observe</button>
-          <button id="replay-btn" class="secondary-btn" type="button">Replay Phase 4</button>
+          <button id="replay-btn" class="secondary-btn" type="button">Replay Phase 6</button>
           <button id="next-phase-btn" class="primary-btn hidden" type="button">Next →</button>
         </div>
       </div>

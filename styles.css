@@ -53,6 +53,8 @@ body {
 #integrity-chip.hidden,
 #branch-chip.hidden,
 #timer-chip.hidden,
+#single-dock-controls.hidden,
+#split-dock-controls.hidden,
 #next-phase-btn.hidden,
 #sandbox-btn.hidden,
 #unlatch-btn.hidden {
@@ -990,6 +992,100 @@ kbd {
   white-space: nowrap;
   border-left: 1px solid var(--border);
   padding-left: 12px;
+}
+
+/* Phase 6 Split Terrace Dual-Lane Dock */
+.control-dock.split-dock {
+  justify-content: space-between;
+  gap: 16px;
+  width: min(980px, calc(100% - 28px));
+  padding: 12px 20px;
+}
+
+.lane-control {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lane-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lane-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.lane-control.west .lane-title { color: #2f757e; }
+.lane-control.east .lane-title { color: #a66212; }
+
+.lane-temp {
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.split-slider-wrap {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+}
+
+.split-slider-wrap::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(124, 116, 102, 0.2);
+}
+
+.split-band {
+  position: absolute;
+  top: 3px;
+  height: 16px;
+  border-radius: 5px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* West band: 54..64°C out of 20..115°C -> 35.79%..46.32% */
+.split-band.west-band {
+  left: 35.79%;
+  width: 10.53%;
+  background: rgba(79, 154, 163, 0.34);
+  border: 2px solid #2f757e;
+}
+
+/* East band: 80..90°C out of 20..115°C -> 63.16%..73.68% */
+.split-band.east-band {
+  left: 63.16%;
+  width: 10.52%;
+  background: rgba(217, 140, 43, 0.34);
+  border: 2px solid #b86f12;
+}
+
+.split-slider-wrap .temp-slider {
+  margin-top: 0;
+}
+
+.lane-keys {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+
+.split-sep {
+  width: 1px;
+  height: 54px;
+  background: var(--border);
 }
 
 /* Responsive compactness on narrower windows */
