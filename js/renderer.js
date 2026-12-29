@@ -2174,7 +2174,84 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('双', dx, 260.5);
+    ctx.fillText(phase.isCoupled ? '⇌' : '双', dx, 260.5);
+
+    // Phase 8: Glowing conductive copper heat-bridge linking Strip A & Strip B!
+    if (phase.isCoupled) {
+      const tA = state.lanes[0].displayTemp;
+      const tB = state.lanes[1].displayTemp;
+      const deltaT = tA - tB;
+      const absD = Math.abs(deltaT);
+      const balanced = absD <= phase.maxDeltaT;
+      const hotAny = tA >= phase.warnTemp || tB >= phase.warnTemp;
+      const bridgeY = 468;
+
+      // Copper thermal conduit spanning between both braziers across divider
+      ctx.strokeStyle = '#4d463c';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(192, bridgeY);
+      ctx.lineTo(818, bridgeY);
+      ctx.stroke();
+
+      const grad = ctx.createLinearGradient(192, 0, 818, 0);
+      grad.addColorStop(0, tA >= phase.warnTemp ? '#ff5938' : '#e8a23d');
+      grad.addColorStop(0.5, balanced ? '#82d46e' : '#ffcf6b');
+      grad.addColorStop(1, tB >= phase.warnTemp ? '#ff5938' : '#e8a23d');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(192, bridgeY);
+      ctx.lineTo(818, bridgeY);
+      ctx.stroke();
+
+      // Animated directional heat-flow pulses (hotter strip -> cooler strip!)
+      if (absD > 1.0) {
+        const dir = deltaT > 0 ? 1 : -1;
+        ctx.strokeStyle = '#fff9df';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 26]);
+        ctx.lineDashOffset = -dir * time * (26 + Math.min(80, absD * 2.4));
+        ctx.beginPath();
+        ctx.moveTo(210, bridgeY);
+        ctx.lineTo(800, bridgeY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Central ΔT Equilibrium Medallion & hold progress ring
+      const my = 350;
+      ctx.fillStyle = hotAny ? 'rgba(255, 224, 218, 0.96)' : 'rgba(252, 248, 240, 0.95)';
+      ctx.strokeStyle = state.allLatched || balanced ? '#5c9e4e' : hotAny ? '#e04231' : '#d99018';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(dx, my, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Radial equilibrium hold progress arc when both strips are balanced inside 68–78°C
+      if (!state.allLatched && state.latchHoldProgress > 0.01) {
+        ctx.strokeStyle = '#ffd257';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(dx, my, 47, -Math.PI * 0.5, -Math.PI * 0.5 + state.latchHoldProgress * Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = hotAny ? '#a62314' : balanced ? '#36662c' : '#7a4b0b';
+      ctx.fillText(hotAny ? 'OVERHEAT!' : balanced ? 'BALANCED' : 'HEAT FLOW', dx, my - 15);
+      ctx.font = '800 15px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#2c3532';
+      ctx.fillText(`ΔT ${absD.toFixed(0)}°C`, dx, my + 3);
+      ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(72, 76, 70, 0.72)';
+      ctx.fillText(absD <= 1 ? '⇌ EVEN' : deltaT > 0 ? 'A ──▶ B' : 'A ◀── B', dx, my + 20);
+    }
 
     // Soft twin moss cushions hugging divider base
     drawMossPatch(ctx, dx - 20, 502, 18, 8);
