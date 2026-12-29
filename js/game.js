@@ -26,12 +26,16 @@ window.BonsaiGame = window.BonsaiGame || {};
   let dom = {};
 
   const state = {
-    phaseId: 4,               // Default focus on newly added Phase 4; Phases 1–3 selectable anytime
-    mode: 'title',            // 'title' | 'playing' | 'complete' | 'overload' | 'sandbox'
+    phaseId: 5,               // Default focus on newly added Phase 5; Phases 1–4 selectable anytime
+    mode: 'title',            // 'title' | 'playing' | 'complete' | 'overload' | 'timeout' | 'sandbox'
     targetTemp: C.T_AMBIENT,
     stripTemp: C.T_AMBIENT,
     displayTemp: C.T_AMBIENT,
     displayVel: 0,
+
+    // Phase 5 countdown timer
+    timeRemaining: 20.0,
+    lastTickSec: 6,
 
     // Phase 4 horizontal rail anchor
     anchorX: C.STRIP_ANCHOR.x,
@@ -116,15 +120,18 @@ window.BonsaiGame = window.BonsaiGame || {};
       startP2Btn: document.getElementById('start-p2-btn'),
       startP3Btn: document.getElementById('start-p3-btn'),
       startP4Btn: document.getElementById('start-p4-btn'),
+      startP5Btn: document.getElementById('start-p5-btn'),
       navP1: document.getElementById('nav-p1'),
       navP2: document.getElementById('nav-p2'),
       navP3: document.getElementById('nav-p3'),
       navP4: document.getElementById('nav-p4'),
+      navP5: document.getElementById('nav-p5'),
       phaseTag: document.getElementById('hud-phase-tag'),
       phaseName: document.getElementById('hud-phase-name'),
       activationCount: document.getElementById('activation-count'),
       integrityChip: document.getElementById('integrity-chip'),
       branchChip: document.getElementById('branch-chip'),
+      timerChip: document.getElementById('timer-chip'),
       replayBtn: document.getElementById('replay-btn'),
       nextPhaseBtn: document.getElementById('next-phase-btn'),
       sandboxBtn: document.getElementById('sandbox-btn'),
@@ -209,6 +216,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     const initAx = phase.hasRail ? phase.initialAnchorX : C.STRIP_ANCHOR.x;
     state.anchorX = initAx;
     state.targetAnchorX = initAx;
+    state.timeRemaining = phase.hasTimer ? phase.timeLimit : 0;
+    state.lastTickSec = 6;
     state.hitBranchId = null;
     state.branchHitPulse = 0;
     state.branchHitPos = null;
@@ -290,11 +299,13 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.navP2.classList.toggle('active', phase.id === 2);
     dom.navP3.classList.toggle('active', phase.id === 3);
     dom.navP4.classList.toggle('active', phase.id === 4);
+    dom.navP5.classList.toggle('active', phase.id === 5);
 
     dom.spectrumGroup.classList.toggle('hidden', !phase.hasSpectrum);
     dom.integrityChip.classList.toggle('hidden', !phase.hasSpectrum);
     dom.railGroup.classList.toggle('hidden', !phase.hasRail);
     dom.branchChip.classList.toggle('hidden', !phase.hasRail);
+    dom.timerChip.classList.toggle('hidden', !phase.hasTimer);
 
     if (phase.id === 3) {
       dom.keyHintMid.innerHTML = '<kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> Colour';
@@ -337,7 +348,9 @@ window.BonsaiGame = window.BonsaiGame || {};
           ? `${t.num} ${t.low}–${t.high}°C`
           : phase.id === 4
             ? `~${t.center}°C`
-            : `${t.center}°C`;
+            : phase.id === 5
+              ? `${t.low}–${t.high}°C`
+              : `${t.center}°C`;
       dom.sliderLabels.appendChild(lbl);
     });
 
@@ -353,10 +366,14 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.step1Text.innerHTML = '<strong>Open Cyan Gate</strong> match <kbd>Z</kbd> (46°C)';
       dom.step2Text.innerHTML = '<strong>Open Amber Gate</strong> match <kbd>X</kbd> (73°C)';
       dom.step3Text.innerHTML = '<strong>Open Red Gate</strong> match <kbd>C</kbd> (98°C)';
-    } else {
+    } else if (phase.id === 4) {
       dom.step1Text.innerHTML = '<strong>Pass Lower Twig</strong> slide <kbd>A</kbd> left';
       dom.step2Text.innerHTML = '<strong>Clear Mid Branch</strong> slide <kbd>D</kbd> right';
       dom.step3Text.innerHTML = '<strong>Reach Canopy Latch</strong> hold / <kbd>Space</kbd>';
+    } else {
+      dom.step1Text.innerHTML = '<strong>Watch Heat Meter</strong> live °C gauge';
+      dom.step2Text.innerHTML = '<strong>Trim Narrow Range</strong> 80°C–84°C (<kbd>Shift</kbd>)';
+      dom.step3Text.innerHTML = '<strong>Lock Before 0s</strong> hold / <kbd>Space</kbd>';
     }
   }
 
@@ -543,6 +560,26 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.stat4Val.textContent = '0 / 3';
   }
 
+  function populateTimeoutOverlay() {
+    dom.completeEyebrow.textContent = 'PHASE 5 · TIME EXPIRED';
+    dom.completeTitle.textContent = 'Heat Window Missed';
+    dom.completeBadge.textContent = 'Timer Reached 0.0s';
+    dom.completeLesson.innerHTML = 'Watch the <strong>heat meter</strong> and hold <kbd>Shift</kbd> for fine trim as you near <strong>80°C–84°C</strong>, or press <kbd>Space</kbd> the instant it turns gold.';
+    dom.replayBtn.textContent = 'Retry Phase 5';
+    dom.nextPhaseBtn.classList.add('hidden');
+    dom.sandboxBtn.classList.add('hidden');
+
+    const dist = Math.abs(state.displayTemp - 82);
+    dom.stat1Label.textContent = 'Final Temp';
+    dom.stat1Val.textContent = `${state.displayTemp.toFixed(1)}°C`;
+    dom.stat2Label.textContent = 'Target';
+    dom.stat2Val.textContent = '80–84°C';
+    dom.stat3Label.textContent = 'Off By';
+    dom.stat3Val.textContent = `±${dist.toFixed(1)}°C`;
+    dom.stat4Label.textContent = 'Time Left';
+    dom.stat4Val.textContent = '0.0s';
+  }
+
   function populateCompleteStats() {
     const phase = getPhase();
     dom.completeEyebrow.textContent = `${phase.code} COMPLETE`;
@@ -551,7 +588,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.replayBtn.textContent = `Replay ${phase.code}`;
     dom.sandboxBtn.classList.remove('hidden');
 
-    if (phase.id < 4) {
+    if (phase.id < 5) {
       dom.nextPhaseBtn.classList.remove('hidden');
       dom.nextPhaseBtn.textContent = `Phase ${phase.id + 1} →`;
     } else {
@@ -591,7 +628,7 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.stat3Val.textContent = String(state.barrierMistakes);
       dom.stat4Label.textContent = 'Seals Left';
       dom.stat4Val.textContent = `${state.integrity} / 3`;
-    } else {
+    } else if (phase.id === 4) {
       dom.completeBadge.textContent = state.branchHits === 0 ? 'Zero-Touch Flow' : state.branchHits <= 2 ? 'Nimble Guide' : 'Path Found';
       dom.stat1Label.textContent = 'Branch Hits';
       dom.stat1Val.textContent = String(state.branchHits);
@@ -601,13 +638,25 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.stat3Val.textContent = `${(state.activatedTemps[0] || 92).toFixed(0)}°C`;
       dom.stat4Label.textContent = 'Rail Pos';
       dom.stat4Val.textContent = `${Math.round(state.anchorX)}`;
+    } else {
+      const lt = state.activatedTemps[0] || 82;
+      const err = Math.abs(lt - 82);
+      dom.completeBadge.textContent = err <= 0.6 && state.timeRemaining >= 10 ? 'Chrono Master' : err <= 1.2 ? 'Sharp Timing' : 'Locked In Time';
+      dom.stat1Label.textContent = 'Latch Temp';
+      dom.stat1Val.textContent = `${lt.toFixed(1)}°C`;
+      dom.stat2Label.textContent = 'Time Left';
+      dom.stat2Val.textContent = `${state.timeRemaining.toFixed(1)}s`;
+      dom.stat3Label.textContent = 'Accuracy';
+      dom.stat3Val.textContent = `±${err.toFixed(1)}°C`;
+      dom.stat4Label.textContent = 'Peak Temp';
+      dom.stat4Val.textContent = `${state.peakTemp.toFixed(1)}°C`;
     }
   }
 
   function syncOverlays() {
     dom.titleOverlay.classList.toggle('hidden', state.mode !== 'title');
     dom.hud.classList.toggle('hidden', state.mode === 'title');
-    dom.completeOverlay.classList.toggle('hidden', state.mode !== 'complete' && state.mode !== 'overload');
+    dom.completeOverlay.classList.toggle('hidden', state.mode !== 'complete' && state.mode !== 'overload' && state.mode !== 'timeout');
     dom.sandboxBanner.classList.toggle('hidden', state.mode !== 'sandbox');
     dom.unlatchBtn.classList.toggle('hidden', state.mode !== 'sandbox' || !state.activated.some(Boolean));
   }
@@ -641,6 +690,13 @@ window.BonsaiGame = window.BonsaiGame || {};
       if (Math.abs(parseFloat(dom.railSlider.value) - state.anchorX) > 1 && !state.allLatched) {
         dom.railSlider.value = String(Math.round(state.anchorX));
       }
+    }
+
+    if (phase.hasTimer) {
+      const tLeft = Math.max(0, state.timeRemaining);
+      dom.timerChip.textContent = `⏱ ${tLeft.toFixed(1)}s`;
+      dom.timerChip.classList.toggle('timer-warn', !state.allLatched && tLeft <= 8 && tLeft > 4);
+      dom.timerChip.classList.toggle('timer-urgent', !state.allLatched && tLeft <= 4);
     }
 
     if (Math.abs(parseFloat(dom.tempSlider.value) - state.targetTemp) > 0.25 && !state.allLatched) {
@@ -718,9 +774,13 @@ window.BonsaiGame = window.BonsaiGame || {};
       dom.step1.classList.toggle('done', Boolean(state.activated[0]));
       dom.step2.classList.toggle('done', Boolean(state.activated[1]));
       dom.step3.classList.toggle('done', Boolean(state.activated[2]));
-    } else {
+    } else if (phase.id === 4) {
       dom.step1.classList.toggle('done', state.stepPassedLow);
       dom.step2.classList.toggle('done', state.stepPassedMid);
+      dom.step3.classList.toggle('done', state.allLatched);
+    } else {
+      dom.step1.classList.toggle('done', state.stepBent);
+      dom.step2.classList.toggle('done', Boolean(state.activated[0]) || zone === 'threshold');
       dom.step3.classList.toggle('done', state.allLatched);
     }
 
@@ -736,7 +796,25 @@ window.BonsaiGame = window.BonsaiGame || {};
     const phase = getPhase();
     const interactive = state.mode === 'playing' || state.mode === 'sandbox';
 
-    if (state.mode === 'playing' && !state.allLatched) state.runTime += dt;
+    if (state.mode === 'playing' && !state.allLatched) {
+      state.runTime += dt;
+      if (phase.hasTimer) {
+        state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+        const ceilSec = Math.ceil(state.timeRemaining);
+        if (ceilSec <= 5 && ceilSec >= 1 && ceilSec < state.lastTickSec) {
+          state.lastTickSec = ceilSec;
+          A.playCountdownTick(ceilSec <= 3);
+        }
+        if (state.timeRemaining <= 0) {
+          state.mode = 'timeout';
+          A.playTimerExpired();
+          populateTimeoutOverlay();
+          syncOverlays();
+          syncHUD();
+          return;
+        }
+      }
+    }
     if (state.barrierBumpPulse > 0) state.barrierBumpPulse = Math.max(0, state.barrierBumpPulse - dt * 2.6);
     if (state.branchHitPulse > 0) state.branchHitPulse = Math.max(0, state.branchHitPulse - dt * 2.4);
     if (state.barrierHintTimer > 0) state.barrierHintTimer = Math.max(0, state.barrierHintTimer - dt);
@@ -954,13 +1032,14 @@ window.BonsaiGame = window.BonsaiGame || {};
 
       if (e.code === 'Space' || e.code === 'Enter') {
         if (state.mode === 'title') launchPhase(state.phaseId, 'playing');
-        else if (state.mode === 'complete' || state.mode === 'overload') resetPhase('playing');
+        else if (state.mode === 'complete' || state.mode === 'overload' || state.mode === 'timeout') resetPhase('playing');
         else attemptManualLatch();
       }
       if (e.code === 'Digit1' && state.mode !== 'title') launchPhase(1, 'playing');
       if (e.code === 'Digit2' && state.mode !== 'title') launchPhase(2, 'playing');
       if (e.code === 'Digit3' && state.mode !== 'title') launchPhase(3, 'playing');
       if (e.code === 'Digit4' && state.mode !== 'title') launchPhase(4, 'playing');
+      if (e.code === 'Digit5' && state.mode !== 'title') launchPhase(5, 'playing');
       if (e.code === 'KeyR' && state.mode !== 'title') resetPhase('playing');
       if (e.code === 'KeyI' && state.mode !== 'title') {
         state.showScienceOverlay = !state.showScienceOverlay;
@@ -1055,11 +1134,13 @@ window.BonsaiGame = window.BonsaiGame || {};
     dom.startP2Btn.addEventListener('click', () => launchPhase(2, 'playing'));
     dom.startP3Btn.addEventListener('click', () => launchPhase(3, 'playing'));
     dom.startP4Btn.addEventListener('click', () => launchPhase(4, 'playing'));
+    dom.startP5Btn.addEventListener('click', () => launchPhase(5, 'playing'));
     dom.navP1.addEventListener('click', () => launchPhase(1, 'playing'));
     dom.navP2.addEventListener('click', () => launchPhase(2, 'playing'));
     dom.navP3.addEventListener('click', () => launchPhase(3, 'playing'));
     dom.navP4.addEventListener('click', () => launchPhase(4, 'playing'));
-    dom.nextPhaseBtn.addEventListener('click', () => launchPhase(Math.min(4, state.phaseId + 1), 'playing'));
+    dom.navP5.addEventListener('click', () => launchPhase(5, 'playing'));
+    dom.nextPhaseBtn.addEventListener('click', () => launchPhase(Math.min(5, state.phaseId + 1), 'playing'));
     dom.replayBtn.addEventListener('click', () => resetPhase('playing'));
     dom.sandboxBtn.addEventListener('click', enterSandbox);
     dom.resetBtn.addEventListener('click', () => resetPhase('playing'));

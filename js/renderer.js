@@ -60,6 +60,10 @@ window.BonsaiGame = window.BonsaiGame || {};
       drawStoneLantern(ctx, phase.lanternMainPos.x, state.lanternGlow, time);
     }
 
+    if (phase.hasHeatMeter && activeTarget) {
+      drawHeatMeter(ctx, phase, state, activeTarget, zone, time);
+    }
+
     drawBonsaiPotAndTree(ctx, time, overallGlow);
 
     // Phase 4 right-side wooden trellis support post for branch obstacles
@@ -394,7 +398,7 @@ window.BonsaiGame = window.BonsaiGame || {};
    * 3. RECESSED COPPER CIRCUIT TRACES (Support 1 or 2 Sequential Circuits)
    * ===================================================================== */
   function drawCopperCircuitTraces(ctx, phase, targetGeos, state, time) {
-    if (phase.id === 1 || phase.id === 4) {
+    if (phase.id === 1 || phase.id === 4 || phase.id === 5) {
       const t0 = targetGeos[0];
       const energized = Boolean(state.activated[0]);
       const prog = energized ? 1 : state.latchHoldProgress;
@@ -736,6 +740,156 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fill();
 
     drawMossPatch(ctx, cx - 32, boxY - 12, 18, 5);
+    ctx.restore();
+  }
+
+  /* =====================================================================
+   * 4B. DEDICATED VISIBLE HEAT METER & COUNTDOWN GAUGE (Phase 5)
+   * ===================================================================== */
+  function drawHeatMeter(ctx, phase, state, target, zone, time) {
+    const mx = 862;
+    const topY = 236;
+    const botY = 468;
+    const meterH = botY - topY;
+    const tubeW = 24;
+    const ratio = P.heatRatio(state.displayTemp);
+    const lowR = P.heatRatio(target.low);
+    const highR = P.heatRatio(target.high);
+    const inZone = zone === 'threshold' || state.allLatched;
+    const tLeft = Math.max(0, state.timeRemaining);
+    const tFrac = phase.timeLimit ? Math.max(0, Math.min(1, tLeft / phase.timeLimit)) : 1;
+    const urgent = !state.allLatched && tLeft <= 5.0;
+
+    ctx.save();
+
+    // Base stone pedestal anchoring meter cleanly to terrace
+    drawStoneBlock(ctx, mx - 30, 488, 60, 22, 6);
+    ctx.fillStyle = '#4c4940';
+    ctx.fillRect(mx - 12, botY + 14, 24, 26);
+
+    // Sculpted celadon & brass thermometer backing column
+    ctx.fillStyle = 'rgba(252, 248, 240, 0.9)';
+    ctx.strokeStyle = inZone ? '#d99018' : 'rgba(94, 82, 62, 0.35)';
+    ctx.lineWidth = inZone ? 2.5 : 1.6;
+    ctx.beginPath();
+    ctx.roundRect(mx - 28, topY - 18, 56, meterH + 38, 24);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner recessed glass tube background
+    ctx.fillStyle = 'rgba(110, 104, 92, 0.18)';
+    ctx.beginPath();
+    ctx.roundRect(mx - tubeW * 0.5, topY, tubeW, meterH, 12);
+    ctx.fill();
+
+    // Narrow target range bracket band inside tube (80–84°C)
+    const bandTop = botY - highR * meterH;
+    const bandBot = botY - lowR * meterH;
+    const bandH = Math.max(6, bandBot - bandTop);
+    ctx.fillStyle = inZone ? 'rgba(255, 206, 86, 0.85)' : 'rgba(245, 174, 48, 0.38)';
+    ctx.beginPath();
+    ctx.roundRect(mx - tubeW * 0.5 - 4, bandTop, tubeW + 8, bandH, 4);
+    ctx.fill();
+
+    // Live mercury/thermal column fill
+    const fillH = Math.max(10, ratio * meterH);
+    const fillTop = botY - fillH;
+    const fg = ctx.createLinearGradient(0, botY, 0, topY);
+    fg.addColorStop(0, '#5e8894');
+    fg.addColorStop(0.55, '#e8a83e');
+    fg.addColorStop(0.75, '#f59b2c');
+    fg.addColorStop(1, '#e84d3d');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.roundRect(mx - tubeW * 0.5 + 3, fillTop, tubeW - 6, fillH, 9);
+    ctx.fill();
+
+    // Bottom ceramic bulb
+    ctx.fillStyle = ratio > 0.7 ? '#f06e35' : ratio > 0.45 ? '#e8a63c' : '#5f8791';
+    ctx.strokeStyle = '#3b4a48';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(mx, botY + 8, 17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Crisp side needle ticks for the narrow 80–84°C window
+    ctx.strokeStyle = inZone ? '#8f5200' : '#a86412';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(mx - 22, bandTop);
+    ctx.lineTo(mx - 31, bandTop);
+    ctx.moveTo(mx - 22, bandBot);
+    ctx.lineTo(mx - 31, bandBot);
+    ctx.stroke();
+
+    ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#8c520a';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('80–84°', mx - 35, (bandTop + bandBot) * 0.5);
+
+    // Live floating pointer arrow at exact current temperature height
+    ctx.fillStyle = inZone ? '#ffd257' : '#2c3532';
+    ctx.beginPath();
+    ctx.moveTo(mx + 15, fillTop);
+    ctx.lineTo(mx + 25, fillTop - 5);
+    ctx.lineTo(mx + 25, fillTop + 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle scale marks (20, 50, 82, 115)
+    [20, 50, 115].forEach((tk) => {
+      const ty = botY - P.heatRatio(tk) * meterH;
+      ctx.font = '600 9.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(72, 74, 68, 0.72)';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${tk}°`, mx + 33, ty);
+    });
+
+    // Countdown dial medallion hovering cleanly above the heat meter
+    const dy = topY - 64;
+    const dr = 28;
+    const pulse = urgent ? 1 + Math.sin(time * 12) * 0.05 : 1;
+    ctx.save();
+    ctx.translate(mx, dy);
+    ctx.scale(pulse, pulse);
+
+    ctx.fillStyle = 'rgba(252, 248, 240, 0.94)';
+    ctx.strokeStyle = urgent ? '#e04231' : 'rgba(94, 82, 62, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, dr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Remaining time arc
+    ctx.strokeStyle = 'rgba(110, 104, 92, 0.18)';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, dr - 5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = state.allLatched ? '#6da65f' : urgent ? '#e04231' : tLeft <= 9 ? '#e89d2a' : '#4f7772';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, dr - 5, -Math.PI * 0.5, -Math.PI * 0.5 + tFrac * Math.PI * 2);
+    ctx.stroke();
+
+    ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = urgent ? '#a82214' : '#2c3532';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(state.allLatched ? 'DONE' : `${tLeft.toFixed(1)}s`, 0, 1);
+
+    ctx.restore();
+
+    // Crisp title beneath bulb
+    ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(72, 66, 54, 0.78)';
+    ctx.textAlign = 'center';
+    ctx.fillText('HEAT METER', mx, botY + 34);
+
     ctx.restore();
   }
 
@@ -1628,10 +1782,10 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.textAlign = off.align;
     ctx.textBaseline = 'middle';
 
-    let labelText = state.phaseId === 1 ? 'CIRCUIT LATCH' : state.phaseId === 4 ? 'CANOPY LATCH' : `${tg.def.num} LATCH`;
+    let labelText = state.phaseId === 1 ? 'CIRCUIT LATCH' : state.phaseId === 4 ? 'CANOPY LATCH' : state.phaseId === 5 ? '80–84°C' : `${tg.def.num} LATCH`;
     let color = 'rgba(56, 70, 68, 0.78)';
     if (done) {
-      labelText = state.phaseId === 1 || state.phaseId === 4 ? 'LATCH LOCKED' : `${tg.def.num} ACTIVE ✓`;
+      labelText = state.phaseId === 1 || state.phaseId === 4 || state.phaseId === 5 ? 'LATCH LOCKED' : `${tg.def.num} ACTIVE ✓`;
       color = '#3b6d31';
     } else if (locked) {
       labelText = `${tg.def.num} LOCKED`;
@@ -1795,13 +1949,15 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const text = phaseId === 4
-      ? '← Slide Left (A) & Warm ↑'
-      : phaseId === 3
-        ? 'Match CYAN (Z) & Warm ↑'
-        : phaseId === 2
-          ? 'Warm to ① (44–54°C) First'
-          : 'Hold W / ↑ or Drag Tip ↑';
+    const text = phaseId === 5
+      ? 'Hit 80–84°C Before 0s!'
+      : phaseId === 4
+        ? '← Slide Left (A) & Warm ↑'
+        : phaseId === 3
+          ? 'Match CYAN (Z) & Warm ↑'
+          : phaseId === 2
+            ? 'Warm to ① (44–54°C) First'
+            : 'Hold W / ↑ or Drag Tip ↑';
     ctx.fillText(text, tip.x - 117, tip.y - 40 + bob * 0.35);
     ctx.restore();
   }

@@ -341,6 +341,49 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
+   * Subtle rhythmic clock tick during the final seconds of a countdown timer.
+   */
+  function playCountdownTick(urgent) {
+    ensureInit();
+    if (!ready || !ctx || muted) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = urgent ? 'triangle' : 'sine';
+    o.frequency.setValueAtTime(urgent ? 980 : 720, now);
+    o.frequency.exponentialRampToValueAtTime(urgent ? 640 : 480, now + 0.055);
+    g.gain.setValueAtTime(urgent ? 0.095 : 0.055, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+    o.connect(g);
+    g.connect(masterGain);
+    o.start(now);
+    o.stop(now + 0.08);
+  }
+
+  /**
+   * Soft descending bell when the countdown expires.
+   */
+  function playTimerExpired() {
+    ensureInit();
+    if (!ready || !ctx || muted) return;
+    const now = ctx.currentTime;
+    [392.0, 293.66].forEach((freq, i) => {
+      const start = now + i * 0.14;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(0.11, start + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+      o.connect(g);
+      g.connect(masterGain);
+      o.start(start);
+      o.stop(start + 0.6);
+    });
+  }
+
+  /**
    * Gentle reset chime when unlatching or replaying.
    */
   function playUnlatch() {
@@ -371,6 +414,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     playPhaseShift,
     playMismatchBump,
     playWoodKnock,
+    playCountdownTick,
+    playTimerExpired,
     playLatchSnap,
     playUnlatch,
   };

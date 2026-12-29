@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bonsai Bimetallic — Phase 4: Branch Crossing</title>
+  <title>Bonsai Bimetallic — Phase 5: Heat Timing</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -17,20 +17,21 @@
         <h1 class="game-title">Bonsai Bimetallic</h1>
         <p class="subtitle">
           Bend a brass-and-invar strip across the sunlit terrace.
-          In Phase 4, slide along the brass rail and weave cleanly around the bonsai branch obstacles into the canopy latch.
+          In Phase 5, watch the visible heat meter and lock into the narrow 80°C–84°C range before the 20s countdown ends.
         </p>
 
         <div class="feature-pills">
-          <span>Branch Obstacles</span>
-          <span>Collision Detection</span>
-          <span>Rail + Bend Control</span>
+          <span>Visible Heat Meter</span>
+          <span>Narrow 80–84°C Range</span>
+          <span>20s Countdown Timer</span>
         </div>
 
         <div class="title-actions">
           <button id="start-p1-btn" class="secondary-btn compact" type="button">1 · Bend</button>
           <button id="start-p2-btn" class="secondary-btn compact" type="button">2 · Dual</button>
           <button id="start-p3-btn" class="secondary-btn compact" type="button">3 · Colour</button>
-          <button id="start-p4-btn" class="primary-btn" type="button">Play Phase 4 · Branch Crossing</button>
+          <button id="start-p4-btn" class="secondary-btn compact" type="button">4 · Branch</button>
+          <button id="start-p5-btn" class="primary-btn" type="button">Play Phase 5 · Heat Timing</button>
         </div>
       </div>
     </section>
@@ -40,19 +41,21 @@
       <header class="hud-top">
         <div class="phase-bar">
           <div class="phase-chip">
-            <span id="hud-phase-tag" class="phase-tag">PHASE 4</span>
-            <span id="hud-phase-name" class="phase-name">Branch Crossing</span>
+            <span id="hud-phase-tag" class="phase-tag">PHASE 5</span>
+            <span id="hud-phase-name" class="phase-name">Heat Timing</span>
             <span class="divider">·</span>
             <span id="activation-count" class="count-pill">0 / 1</span>
             <span id="integrity-chip" class="integrity-pill hidden">Seals ●●●</span>
-            <span id="branch-chip" class="integrity-pill">Hits 0</span>
+            <span id="branch-chip" class="integrity-pill hidden">Hits 0</span>
+            <span id="timer-chip" class="integrity-pill timer-pill">⏱ 20.0s</span>
           </div>
 
           <div class="phase-switch" aria-label="Select phase">
             <button id="nav-p1" class="switch-btn" type="button" title="Phase 1: First Bend (1)">1</button>
             <button id="nav-p2" class="switch-btn" type="button" title="Phase 2: Dual Circuit (2)">2</button>
             <button id="nav-p3" class="switch-btn" type="button" title="Phase 3: Colour Gate (3)">3</button>
-            <button id="nav-p4" class="switch-btn active" type="button" title="Phase 4: Branch Crossing (4)">4</button>
+            <button id="nav-p4" class="switch-btn" type="button" title="Phase 4: Branch Crossing (4)">4</button>
+            <button id="nav-p5" class="switch-btn active" type="button" title="Phase 5: Heat Timing (5)">5</button>
           </div>
         </div>
 
@@ -109,7 +112,7 @@
         </div>
 
         <!-- Horizontal Rail Slide Selector (Phase 4 only) -->
-        <div id="rail-group" class="rail-group" aria-label="Terrace rail position">
+        <div id="rail-group" class="rail-group hidden" aria-label="Terrace rail position">
           <button id="rail-left-btn" class="step-btn rail-btn" type="button" title="Slide left (A / ←)">◀</button>
           <input
             id="rail-slider"
