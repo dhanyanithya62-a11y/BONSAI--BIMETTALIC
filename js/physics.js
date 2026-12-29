@@ -113,6 +113,51 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
+   * Compute live horizontal capsule position of an oscillating moving barrier gadget.
+   */
+  function getMovingBarrierState(bDef, time) {
+    const u = (Math.sin(time * bDef.speed + bDef.phase) + 1) * 0.5; // 0 = left/blocking, 1 = right/retracted
+    const cx = bDef.minX + (bDef.maxX - bDef.minX) * u;
+    return {
+      def: bDef,
+      cx,
+      y: bDef.y,
+      x1: cx - bDef.halfLen,
+      x2: cx + bDef.halfLen,
+      r: bDef.r,
+      u,
+      isOpen: u > 0.52,
+    };
+  }
+
+  /**
+   * Check real-time collision between the full curved strip and all moving barriers.
+   */
+  function checkMovingBarrierCollision(temp, movingDefs, time) {
+    if (!movingDefs || movingDefs.length === 0) return null;
+    const geo = sampleStripGeometry(temp, 30, C.STRIP_ANCHOR.x, C.STRIP_ANCHOR.y, C.STRIP_LENGTH);
+    const stripHalf = C.STRIP_THICKNESS * 0.5;
+
+    for (let i = 0; i < movingDefs.length; i++) {
+      const ms = getMovingBarrierState(movingDefs[i], time);
+      const threshold = ms.r + stripHalf;
+      for (let pi = 0; pi < geo.points.length; pi++) {
+        const p = geo.points[pi];
+        const res = distPointToSegment(p.x, p.y, ms.x1, ms.y, ms.x2, ms.y);
+        if (res.dist < threshold) {
+          return {
+            gadget: ms,
+            contactX: (p.x + res.cx) * 0.5,
+            contactY: (p.y + res.cy) * 0.5,
+            dist: res.dist,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
    * Compute geometry for a single target definition (arc-based OR 2D spatial).
    */
   function getTargetGeometry(target) {
@@ -466,6 +511,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     sampleStripGeometry,
     distPointToSegment,
     checkBranchCollision,
+    getMovingBarrierState,
+    checkMovingBarrierCollision,
     getTargetGeometry,
     getLatchGeometry,
     getPhaseTargetsGeometry,

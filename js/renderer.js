@@ -130,6 +130,11 @@ window.BonsaiGame = window.BonsaiGame || {};
       }
     }
 
+    // Phase 7: Oscillating Red & Cyan sliding barrier tracks (behind strip)
+    if (phase.hasMovingBarriers && phase.movingBarriers) {
+      drawMovingBarrierTracks(ctx, phase.movingBarriers, time);
+    }
+
     drawBimetallicStrip(ctx, stripGeo, heat, zone, state, time);
 
     // Draw target spring jaws in front of the strip tip
@@ -144,6 +149,11 @@ window.BonsaiGame = window.BonsaiGame || {};
       if (openAmt < 0.99) {
         drawAmberBarrier(ctx, P.getBarrierGeometry(bDef), openAmt, state, time, true);
       }
+    }
+
+    // Phase 7: Oscillating Red & Cyan barrier gadgets (front blade + glowing core)
+    if (phase.hasMovingBarriers && phase.movingBarriers) {
+      drawMovingBarrierGadgets(ctx, phase.movingBarriers, state, time);
     }
 
     // Crisp contact impact ring when the strip collides with a bonsai branch
@@ -422,7 +432,7 @@ window.BonsaiGame = window.BonsaiGame || {};
    * 3. RECESSED COPPER CIRCUIT TRACES (Support 1 or 2 Sequential Circuits)
    * ===================================================================== */
   function drawCopperCircuitTraces(ctx, phase, targetGeos, state, time) {
-    if (phase.id === 1 || phase.id === 4 || phase.id === 5) {
+    if (phase.id === 1 || phase.id === 4 || phase.id === 5 || phase.id === 7) {
       const t0 = targetGeos[0];
       const energized = Boolean(state.activated[0]);
       const prog = energized ? 1 : state.latchHoldProgress;
@@ -1806,10 +1816,10 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.textAlign = off.align;
     ctx.textBaseline = 'middle';
 
-    let labelText = state.phaseId === 1 ? 'CIRCUIT LATCH' : state.phaseId === 4 ? 'CANOPY LATCH' : state.phaseId === 5 ? '80–84°C' : `${tg.def.num} LATCH`;
+    let labelText = state.phaseId === 1 ? 'CIRCUIT LATCH' : state.phaseId === 4 ? 'CANOPY LATCH' : state.phaseId === 5 ? '80–84°C' : state.phaseId === 7 ? '90–98°C' : `${tg.def.num} LATCH`;
     let color = 'rgba(56, 70, 68, 0.78)';
     if (done) {
-      labelText = state.phaseId === 1 || state.phaseId === 4 || state.phaseId === 5 ? 'LATCH LOCKED' : `${tg.def.num} ACTIVE ✓`;
+      labelText = state.phaseId === 1 || state.phaseId === 4 || state.phaseId === 5 || state.phaseId === 7 ? 'LATCH LOCKED' : `${tg.def.num} ACTIVE ✓`;
       color = '#3b6d31';
     } else if (locked) {
       labelText = `${tg.def.num} LOCKED`;
@@ -1973,15 +1983,17 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const text = phaseId === 5
-      ? 'Hit 80–84°C Before 0s!'
-      : phaseId === 4
-        ? '← Slide Left (A) & Warm ↑'
-        : phaseId === 3
-          ? 'Match CYAN (Z) & Warm ↑'
-          : phaseId === 2
-            ? 'Warm to ① (44–54°C) First'
-            : 'Hold W / ↑ or Drag Tip ↑';
+    const text = phaseId === 7
+      ? 'Time the Retract Gaps ↑'
+      : phaseId === 5
+        ? 'Hit 80–84°C Before 0s!'
+        : phaseId === 4
+          ? '← Slide Left (A) & Warm ↑'
+          : phaseId === 3
+            ? 'Match CYAN (Z) & Warm ↑'
+            : phaseId === 2
+              ? 'Warm to ① (44–54°C) First'
+              : 'Hold W / ↑ or Drag Tip ↑';
     ctx.fillText(text, tip.x - 117, tip.y - 40 + bob * 0.35);
     ctx.restore();
   }
@@ -2213,6 +2225,107 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.textAlign = 'center';
     ctx.fillText(numeral, cx, baseY - 26);
     ctx.restore();
+  }
+
+  /* =====================================================================
+   * 15. PHASE 7 — OSCILLATING RED & CYAN BARRIER GADGETS
+   * ===================================================================== */
+  function drawMovingBarrierTracks(ctx, defs, time) {
+    ctx.save();
+    // Slender right-side cedar/bronze mechanical frame housing both moving rails
+    const postX = 898;
+    ctx.fillStyle = '#47433b';
+    ctx.beginPath();
+    ctx.roundRect(postX - 8, 286, 18, 224, 6);
+    ctx.fill();
+    drawStoneBlock(ctx, postX - 20, 492, 42, 18, 5);
+
+    for (let i = 0; i < defs.length; i++) {
+      const b = defs[i];
+      const pal = C.THERMAL_PHASES[b.colorPhase];
+      const trackL = b.minX - b.halfLen - 4;
+      const trackR = postX;
+
+      // Subtle dashed mechanical rail track
+      ctx.strokeStyle = 'rgba(74, 68, 58, 0.34)';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(trackL, b.y);
+      ctx.lineTo(trackR, b.y);
+      ctx.stroke();
+
+      // Tiny phase-colored node lamp on right post pulsing with gate state
+      const ms = P.getMovingBarrierState(b, time);
+      ctx.fillStyle = ms.isOpen ? '#78b865' : pal.core;
+      ctx.beginPath();
+      ctx.arc(postX + 1, b.y, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Small calm "REST" cue at safe mid pocket (62°C) between the two tracks
+    const restTip = P.tipAtTemp(62);
+    ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(70, 92, 82, 0.72)';
+    ctx.textAlign = 'right';
+    ctx.fillText('SAFE 62°C', restTip.x - 16, restTip.y + 3);
+    ctx.restore();
+  }
+
+  function drawMovingBarrierGadgets(ctx, defs, state, time) {
+    for (let i = 0; i < defs.length; i++) {
+      const b = defs[i];
+      const pal = C.THERMAL_PHASES[b.colorPhase];
+      const ms = P.getMovingBarrierState(b, time);
+      const isHit = state.hitMovingId === b.id && state.movingHitPulse > 0.02;
+      const bump = isHit ? state.movingHitPulse : 0;
+
+      ctx.save();
+      // Glowing hazard aura around the moving blade
+      const ag = ctx.createRadialGradient(ms.cx, ms.y, 6, ms.cx, ms.y, 44 + bump * 18);
+      ag.addColorStop(0, `rgba(${pal.rgb}, ${0.34 + bump * 0.42})`);
+      ag.addColorStop(1, `rgba(${pal.rgb}, 0)`);
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.arc(ms.cx, ms.y, 44 + bump * 18, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mechanical telescopic arm connecting blade to right rail post
+      ctx.strokeStyle = '#6c6558';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(ms.x2 - 2, ms.y);
+      ctx.lineTo(898, ms.y);
+      ctx.stroke();
+
+      // Translucent moving crystal blade
+      const grad = ctx.createLinearGradient(ms.cx, ms.y - ms.r, ms.cx, ms.y + ms.r);
+      grad.addColorStop(0, pal.light);
+      grad.addColorStop(0.5, pal.core);
+      grad.addColorStop(1, pal.deep);
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = bump > 0.1 ? '#ffffff' : pal.deep;
+      ctx.lineWidth = bump > 0.1 ? 2.8 : 1.8;
+      ctx.beginPath();
+      ctx.roundRect(ms.x1, ms.y - ms.r, b.halfLen * 2, ms.r * 2, ms.r);
+      ctx.fill();
+      ctx.stroke();
+
+      // Crisp specular highlight bar
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.roundRect(ms.x1 + 8, ms.y - ms.r + 3, b.halfLen * 2 - 16, 4, 2);
+      ctx.fill();
+
+      // Label chip right on top of gadget
+      ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.label, ms.cx, ms.y + 0.5);
+
+      ctx.restore();
+    }
   }
 
   BG.Renderer = { render };
