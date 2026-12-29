@@ -3,23 +3,18 @@
  * Models exact Timoshenko-inspired circular-arc differential curvature:
  *   Brass (bottom/outer, α = 19e-6/°C) expands faster than
  *   Invar (top/inner, α = 1.2e-6/°C), curling the strip upward with heat.
+ * Supports single-target (Phase 1) and sequential dual-target + amber barrier
+ * collision geometry (Phase 2).
  */
 window.BonsaiGame = window.BonsaiGame || {};
 
 (function (BG) {
   const C = BG.CONSTANTS;
 
-  /**
-   * Compute exact arc curvature κ (rad/px) for a given effective temperature.
-   * Negative κ curves upward in canvas (+y down) coordinates.
-   */
   function curvatureAtTemp(temp) {
     return -C.CURVATURE_GAIN * (temp - C.T_AMBIENT);
   }
 
-  /**
-   * Exact point and tangent angle at arc length s ∈ [0, L] for curvature κ.
-   */
   function sampleArcPoint(s, kappa) {
     const x0 = C.STRIP_ANCHOR.x;
     const y0 = C.STRIP_ANCHOR.y;
@@ -42,22 +37,15 @@ window.BonsaiGame = window.BonsaiGame || {};
       x,
       y,
       angle: theta,
-      // Normal pointing toward the bottom/outer brass side (+y when horizontal)
       nx: -Math.sin(theta),
       ny: Math.cos(theta),
     };
   }
 
-  /**
-   * Get the exact tip coordinate for any temperature.
-   */
   function tipAtTemp(temp) {
     return sampleArcPoint(C.STRIP_LENGTH, curvatureAtTemp(temp));
   }
 
-  /**
-   * Sample the full strip centerline points plus inner/outer offsets.
-   */
   function sampleStripGeometry(temp, segs) {
     const count = segs || C.STRIP_SEGMENTS;
     const kappa = curvatureAtTemp(temp);
@@ -74,21 +62,70 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
-   * Compute the latch contact coordinates from exact threshold temperatures
-   * so visual alignment is mathematically guaranteed to match physics!
+   * Compute geometry for a single target definition.
    */
-  function getLatchGeometry() {
-    const low = tipAtTemp(C.T_LOW);
-    const center = tipAtTemp(C.T_CENTER);
-    const high = tipAtTemp(C.T_HIGH);
-    return { low, center, high };
+  function getTargetGeometry(target) {
+    return {
+      def: target,
+      low: tipAtTemp(target.low),
+      center: tipAtTemp(target.center),
+      high: tipAtTemp(target.high),
+    };
   }
 
   /**
-   * Given a pointer coordinate (wx, wy) in world space, find the temperature
-   * in [T_MIN, T_MAX] whose strip tip lies closest to the cursor.
-   * Powers tactile direct-on-canvas drag-to-bend control!
+   * Legacy single-latch geometry helper.
    */
+  function getLatchGeometry() {
+    return getTargetGeometry(C.PHASES[1].targets[0]);
+  }
+
+  /**
+   * Compute exact arc geometries for all targets in a phase.
+   */
+  function getPhaseTargetsGeometry(phase) {
+    return phase.targets.map(getTargetGeometry);
+  }
+
+  /**
+   * Compute exact arc position and outward radial normal for an amber barrier.
+   */
+  function getBarrierGeometry(barrier) {
+    const pos = tipAtTemp(barrier.temp);
+    const stop = tipAtTemp(barrier.stopTemp);
+    // Outward radial unit vector from strip anchor through barrier point
+    const dx = pos.x - C.STRIP_ANCHOR.x;
+    const dy = pos.y - C.STRIP_ANCHOR.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const rx = dx / len;
+    const ry = dy / len;
+    return {
+      def: barrier,
+      pos,
+      stop,
+      rx,
+      ry,
+      angle: Math.atan2(ry, rx),
+    };
+  }
+
+  /**
+   * Return the lowest active (closed) amber barrier that caps the strip's upward travel.
+   */
+  function getBlockingBarrier(phase, activatedFlags) {
+    let best = null;
+    for (let i = 0; i < phase.barriers.length; i++) {
+      const b = phase.barriers[i];
+      const unlocked = b.unlockedBy !== null && Boolean(activatedFlags[b.unlockedBy]);
+      if (!unlocked) {
+        if (!best || b.stopTemp < best.stopTemp) {
+          best = b;
+        }
+      }
+    }
+    return best;
+  }
+
   function tempFromPointer(wx, wy) {
     let bestTemp = C.T_MIN;
     let bestDistSq = Infinity;
@@ -107,17 +144,10 @@ window.BonsaiGame = window.BonsaiGame || {};
     return bestTemp;
   }
 
-  /**
-   * Normalized heat state [0..1] across full operating range.
-   */
   function heatRatio(temp) {
     return Math.max(0, Math.min(1, (temp - C.T_MIN) / (C.T_MAX - C.T_MIN)));
   }
 
-  /**
-   * Differential strain percentage (for scientific display readout).
-   * Returns actual ΔL/L for Brass, Invar, and their difference.
-   */
   function strainInfo(temp) {
     const dT = Math.max(0, temp - C.T_AMBIENT);
     return {
@@ -129,17 +159,32 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
-   * Classify the strip temperature relative to the Circuit Latch threshold.
+   * Find the next unactivated target in sequence.
    */
-  function getZone(temp) {
-    if (temp >= C.T_LOW && temp <= C.T_HIGH) return 'threshold';
-    if (temp < C.T_LOW) return temp >= C.T_NEAR_LOW ? 'approaching' : 'cool';
-    return temp <= C.T_NEAR_HIGH ? 'slightly_hot' : 'overbent';
+  function getActiveTargetIndex(phase, activatedFlags) {
+    for (let i = 0; i < phase.targets.length; i++) {
+      if (!activatedFlags[i]) return i;
+    }
+    return -1;
   }
 
   /**
-   * Create the ambient particle system (cherry blossom petals, heat shimmer, sparks).
+   * Classify strip temperature relative to the current active target (or Phase 1 latch).
    */
+  function getZoneForTarget(temp, target) {
+    if (!target) return 'complete';
+    if (temp >= target.low && temp <= target.high) return 'threshold';
+    if (temp < target.low) return temp >= target.nearLow ? 'approaching' : 'cool';
+    return temp <= target.nearHigh ? 'slightly_hot' : 'overbent';
+  }
+
+  function getZone(temp) {
+    return getZoneForTarget(temp, C.PHASES[1].targets[0]);
+  }
+
+  /* =====================================================================
+   * PARTICLE SYSTEM
+   * ===================================================================== */
   function createParticles() {
     const petals = [];
     for (let i = 0; i < 16; i++) {
@@ -183,9 +228,10 @@ window.BonsaiGame = window.BonsaiGame || {};
     });
   }
 
-  function spawnCelebrationBurst(particles, x, y) {
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
+  function spawnCelebrationBurst(particles, x, y, count) {
+    const n = count || 28;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
       const sp = 55 + Math.random() * 130;
       particles.bursts.push({
         x,
@@ -200,12 +246,32 @@ window.BonsaiGame = window.BonsaiGame || {};
     }
   }
 
+  function spawnBarrierDissolve(particles, x, y) {
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 35 + Math.random() * 95;
+      particles.bursts.push({
+        x: x + (Math.random() - 0.5) * 44,
+        y: y + (Math.random() - 0.5) * 18,
+        vx: Math.cos(a) * sp * 0.65,
+        vy: -Math.abs(Math.sin(a) * sp) - 35,
+        life: 0,
+        maxLife: 0.55 + Math.random() * 0.55,
+        size: 2.5 + Math.random() * 3.4,
+        color: i % 2 === 0 ? '#ffd275' : '#ff9f2e',
+      });
+    }
+  }
+
   function updateParticles(particles, dt, state) {
     const ratio = heatRatio(state.stripTemp);
     const tip = tipAtTemp(state.displayTemp);
+    const phase = C.PHASES[state.phaseId];
+    const activeIdx = getActiveTargetIndex(phase, state.activated);
+    const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
+    const zone = activeTarget ? getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
 
-    // 1. Drifting cherry blossom petals (slightly livelier when lantern awakens)
-    const breezeBoost = state.latched ? 1.25 : 1.0;
+    const breezeBoost = state.allLatched ? 1.25 : 1.0;
     for (let i = 0; i < particles.petals.length; i++) {
       const p = particles.petals[i];
       p.swayPhase += dt * 1.4;
@@ -220,7 +286,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       }
     }
 
-    // 2. Heat convection wisps rising from brazier & warm strip
     if (ratio > 0.14 && Math.random() < dt * (2.5 + ratio * 10)) {
       const fromStrip = Math.random() < 0.45;
       const sx = fromStrip
@@ -237,7 +302,7 @@ window.BonsaiGame = window.BonsaiGame || {};
         life: 0,
         maxLife: 0.9 + Math.random() * 0.85,
         radius: 6 + Math.random() * 9,
-        hot: state.stripTemp > C.T_HIGH,
+        hot: activeTarget ? state.stripTemp > activeTarget.high : false,
       });
     }
 
@@ -250,14 +315,16 @@ window.BonsaiGame = window.BonsaiGame || {};
       if (w.life >= w.maxLife) particles.heatWisps.splice(i, 1);
     }
 
-    // 3. Threshold proximity / overheat sparks
-    const zone = getZone(state.displayTemp);
-    if (!state.latched && zone === 'threshold' && Math.random() < dt * 16) {
+    if (!state.allLatched && zone === 'threshold' && Math.random() < dt * 16) {
       spawnSpark(particles.sparks, tip.x, tip.y, '#ffe58a', 0.75);
-    } else if (!state.latched && zone === 'approaching' && Math.random() < dt * 4.5) {
+    } else if (!state.allLatched && zone === 'approaching' && Math.random() < dt * 4.5) {
       spawnSpark(particles.sparks, tip.x, tip.y, '#f5b856', 0.45);
-    } else if (!state.latched && zone === 'overbent' && Math.random() < dt * 7.5) {
+    } else if (!state.allLatched && zone === 'overbent' && Math.random() < dt * 7.5) {
       spawnSpark(particles.sparks, tip.x, tip.y, '#ff6d3d', 0.65);
+    }
+
+    if (state.barrierBumpPulse > 0.25 && Math.random() < dt * 14) {
+      spawnSpark(particles.sparks, tip.x, tip.y, '#ffba52', 0.85);
     }
 
     for (let i = particles.sparks.length - 1; i >= 0; i--) {
@@ -269,7 +336,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       if (s.life >= s.maxLife) particles.sparks.splice(i, 1);
     }
 
-    // 4. Completion burst particles
     for (let i = particles.bursts.length - 1; i >= 0; i--) {
       const b = particles.bursts[i];
       b.life += dt;
@@ -286,13 +352,20 @@ window.BonsaiGame = window.BonsaiGame || {};
     sampleArcPoint,
     tipAtTemp,
     sampleStripGeometry,
+    getTargetGeometry,
     getLatchGeometry,
+    getPhaseTargetsGeometry,
+    getBarrierGeometry,
+    getBlockingBarrier,
     tempFromPointer,
     heatRatio,
     strainInfo,
+    getActiveTargetIndex,
+    getZoneForTarget,
     getZone,
     createParticles,
     spawnCelebrationBurst,
+    spawnBarrierDissolve,
     updateParticles,
   };
 })(window.BonsaiGame);

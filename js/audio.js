@@ -215,6 +215,64 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /**
+   * Intermediate sequential latch chime (Phase 2 Target ① -> unlocks amber barrier).
+   */
+  function playStepActivate() {
+    ensureInit();
+    if (!ready || !ctx || muted) return;
+    const now = ctx.currentTime;
+
+    // Crisp relay click
+    const body = ctx.createOscillator();
+    const bg = ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(340, now);
+    body.frequency.exponentialRampToValueAtTime(140, now + 0.1);
+    bg.gain.setValueAtTime(0.2, now);
+    bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    body.connect(bg);
+    bg.connect(masterGain);
+    body.start(now);
+    body.stop(now + 0.15);
+
+    // Ascending 2-note chime + crystalline barrier release sparkle
+    [523.25, 659.25, 880].forEach((freq, idx) => {
+      const start = now + 0.04 + idx * 0.085;
+      const o = ctx.createOscillator();
+      const og = ctx.createGain();
+      o.type = idx === 2 ? 'triangle' : 'sine';
+      o.frequency.setValueAtTime(freq, start);
+      og.gain.setValueAtTime(0.0001, start);
+      og.gain.linearRampToValueAtTime(0.09, start + 0.025);
+      og.gain.exponentialRampToValueAtTime(0.0001, start + 0.72);
+      o.connect(og);
+      og.connect(masterGain);
+      o.start(start);
+      o.stop(start + 0.8);
+    });
+  }
+
+  /**
+   * Soft amber crystalline thump when pressing against a closed barrier.
+   */
+  function playBarrierBump() {
+    ensureInit();
+    if (!ready || !ctx || muted) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(210, now);
+    o.frequency.exponentialRampToValueAtTime(118, now + 0.14);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    o.connect(g);
+    g.connect(masterGain);
+    o.start(now);
+    o.stop(now + 0.18);
+  }
+
+  /**
    * Gentle reset chime when unlatching or replaying.
    */
   function playUnlatch() {
@@ -240,6 +298,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     isMuted,
     updateThermalAudio,
     playThresholdEnter,
+    playStepActivate,
+    playBarrierBump,
     playLatchSnap,
     playUnlatch,
   };

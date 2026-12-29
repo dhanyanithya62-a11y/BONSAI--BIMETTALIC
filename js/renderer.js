@@ -1,9 +1,6 @@
 /**
  * Bonsai Terrace — Handcrafted 2D Canvas Renderer
- * Renders: sunlit morning garden backdrop, cedar terrace & raked gravel,
- * glazed celadon bonsai pot & breathing bonsai tree, ceramic thermal brazier,
- * dual-layer Brass/Invar bimetallic strip, precision brass circuit latch,
- * recessed copper circuit trace, stone tōrō lantern, and diegetic guides.
+ * Supports Phase 1 (Single Latch) and Phase 2 (Dual Sequential Circuit + Amber Barriers).
  */
 window.BonsaiGame = window.BonsaiGame || {};
 
@@ -11,7 +8,6 @@ window.BonsaiGame = window.BonsaiGame || {};
   const C = BG.CONSTANTS;
   const P = BG.Physics;
 
-  // Deterministic helper for natural stone/foliage shapes
   function pseudo(n) {
     const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
     return x - Math.floor(x);
@@ -31,51 +27,81 @@ window.BonsaiGame = window.BonsaiGame || {};
     return `rgb(${r},${g},${bl})`;
   }
 
-  /**
-   * Main scene render entry point.
-   */
   function render(ctx, state, time) {
     const W = C.WORLD_W;
     const H = C.WORLD_H;
-    const latch = P.getLatchGeometry();
+    const phase = C.PHASES[state.phaseId];
+    const targetGeos = P.getPhaseTargetsGeometry(phase);
+    const activeIdx = P.getActiveTargetIndex(phase, state.activated);
+    const activeTarget = activeIdx >= 0 ? phase.targets[activeIdx] : null;
     const stripGeo = P.sampleStripGeometry(state.displayTemp);
     const heat = P.heatRatio(state.displayTemp);
-    const zone = P.getZone(state.displayTemp);
+    const zone = activeTarget ? P.getZoneForTarget(state.displayTemp, activeTarget) : 'complete';
+    const overallGlow = Math.max(state.lanternGlow, state.sideLanternGlow * 0.55);
 
     ctx.save();
-    drawSkyAndSun(ctx, W, H, time, state.lanternGlow);
+    drawSkyAndSun(ctx, W, H, time, overallGlow);
     drawMountainsAndMist(ctx, W, H, time);
     drawBambooSilhouettes(ctx, W, H, time);
-    drawTerraceStructure(ctx, W, H, time);
-    drawCopperCircuitTrace(ctx, latch, state, time);
-    drawStoneLantern(ctx, state, time);
-    drawBonsaiPotAndTree(ctx, time, state.lanternGlow);
-    drawThermalBrazier(ctx, heat, state.displayTemp, time);
-    drawArcGuide(ctx, latch, state, zone, time);
+    drawTerraceStructure(ctx, W, H);
+    drawCopperCircuitTraces(ctx, phase, targetGeos, state, time);
+
+    if (phase.showSideLantern) {
+      drawSideLantern(ctx, state.sideLanternGlow, time);
+    }
+    drawStoneLantern(ctx, phase.lanternMainPos.x, state.lanternGlow, time);
+
+    drawBonsaiPotAndTree(ctx, time, overallGlow);
+    drawThermalBrazier(ctx, heat, activeTarget ? state.displayTemp > activeTarget.high : false, time);
+    drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone);
     drawStripAnchorPedestal(ctx, heat);
     drawHeatWisps(ctx, state.particles.heatWisps);
-    drawCircuitLatchPedestal(ctx, latch, state, zone, time);
+
+    // Draw target pedestals behind the bimetallic strip
+    for (let i = 0; i < targetGeos.length; i++) {
+      drawCircuitLatchPedestal(ctx, targetGeos[i], i, activeIdx, state, zone, time);
+    }
+
+    // Draw amber barriers (back shadow + gate frame) behind/around strip arc
+    for (let i = 0; i < phase.barriers.length; i++) {
+      const bDef = phase.barriers[i];
+      const openAmt = state.barrierOpen[bDef.id] || 0;
+      if (openAmt < 0.99) {
+        drawAmberBarrier(ctx, P.getBarrierGeometry(bDef), openAmt, state, time, false);
+      }
+    }
+
     drawBimetallicStrip(ctx, stripGeo, heat, zone, state, time);
-    drawCircuitLatchJaws(ctx, latch, state, zone, time);
+
+    // Draw target spring jaws in front of the strip tip
+    for (let i = 0; i < targetGeos.length; i++) {
+      drawCircuitLatchJaws(ctx, targetGeos[i], i, activeIdx, state, zone, time);
+    }
+
+    // Draw crisp amber barrier translucent front face shimmer
+    for (let i = 0; i < phase.barriers.length; i++) {
+      const bDef = phase.barriers[i];
+      const openAmt = state.barrierOpen[bDef.id] || 0;
+      if (openAmt < 0.99) {
+        drawAmberBarrier(ctx, P.getBarrierGeometry(bDef), openAmt, state, time, true);
+      }
+    }
+
     drawSparksAndBursts(ctx, state.particles);
     drawPetals(ctx, state.particles.petals);
 
-    // Optional diegetic scientific cutaway callout (toggled via HUD button)
     if (state.showScienceOverlay) {
-      drawScienceOverlay(ctx, stripGeo, state, latch);
+      drawScienceOverlay(ctx, stripGeo, state, targetGeos[targetGeos.length - 1]);
     }
 
-    // Subtle in-world direct-control prompt when player starts & hasn't bent yet
-    if (state.mode === 'playing' && !state.hasInteracted && !state.latched) {
-      drawInWorldCue(ctx, stripGeo.tip, latch.center, time);
+    if (state.mode === 'playing' && !state.hasInteracted && activeIdx >= 0) {
+      drawInWorldCue(ctx, stripGeo.tip, targetGeos[activeIdx].center, phase.id, time);
     }
 
-    // Warm subtle bloom vignette when lantern awakens
+    // Warm terrace bloom when the main lantern awakens
     if (state.lanternGlow > 0.01) {
-      const vg = ctx.createRadialGradient(
-        C.LANTERN_POS.x, C.LANTERN_POS.y - 24, 20,
-        C.LANTERN_POS.x, C.LANTERN_POS.y - 24, 520
-      );
+      const lp = phase.lanternMainPos;
+      const vg = ctx.createRadialGradient(lp.x, lp.y - 24, 20, lp.x, lp.y - 24, 520);
       vg.addColorStop(0, `rgba(255, 224, 148, ${0.26 * state.lanternGlow})`);
       vg.addColorStop(0.5, `rgba(255, 210, 120, ${0.08 * state.lanternGlow})`);
       vg.addColorStop(1, 'rgba(255, 210, 120, 0)');
@@ -97,7 +123,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Morning sun disk behind right-center mist
     const sunX = 870;
     const sunY = 165;
     const pulse = 1 + Math.sin(time * 0.6) * 0.03;
@@ -118,7 +143,6 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   function drawMountainsAndMist(ctx, W, H, time) {
-    // Far ridge
     ctx.fillStyle = C.COLORS.mountainFar;
     ctx.beginPath();
     ctx.moveTo(0, 440);
@@ -130,7 +154,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.closePath();
     ctx.fill();
 
-    // Soft mist ribbon
     const drift = Math.sin(time * 0.18) * 18;
     const mist1 = ctx.createLinearGradient(0, 320, 0, 480);
     mist1.addColorStop(0, 'rgba(248, 241, 228, 0)');
@@ -139,7 +162,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fillStyle = mist1;
     ctx.fillRect(drift - 20, 320, W + 40, 160);
 
-    // Mid ridge
     ctx.fillStyle = C.COLORS.mountainMid;
     ctx.beginPath();
     ctx.moveTo(0, 470);
@@ -177,18 +199,15 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.quadraticCurveTo(s.x + (topX - s.x) * 0.4, baseY - s.h * 0.5, topX, topY);
       ctx.stroke();
 
-      // Subtle bamboo nodes & leaves
       ctx.fillStyle = `rgba(82, 114, 96, ${s.alpha * 0.9})`;
-      for (let k = 1; k <= 5; k++) {
+      for (let k = 2; k <= 5; k++) {
         const u = k / 6;
         const nx = lerp(s.x, topX, u * u * 0.9 + u * 0.1);
         const ny = lerp(baseY, topY, u);
-        if (k >= 2) {
-          const dir = (i + k) % 2 === 0 ? 1 : -1;
-          ctx.beginPath();
-          ctx.ellipse(nx + dir * 20, ny - 6, 22, 4.5, dir * -0.35, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        const dir = (i + k) % 2 === 0 ? 1 : -1;
+        ctx.beginPath();
+        ctx.ellipse(nx + dir * 20, ny - 6, 22, 4.5, dir * -0.35, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
     ctx.restore();
@@ -197,8 +216,7 @@ window.BonsaiGame = window.BonsaiGame || {};
   /* =====================================================================
    * 2. BONSAI TERRACE DECK, STONE BALCONY & RAKED GRAVEL
    * ===================================================================== */
-  function drawTerraceStructure(ctx, W, H, time) {
-    // Low wooden garden railing far back
+  function drawTerraceStructure(ctx, W, H) {
     ctx.fillStyle = '#8b6d52';
     ctx.fillRect(40, 466, W - 80, 10);
     ctx.fillStyle = '#a68666';
@@ -208,7 +226,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.fillRect(x, 474, 14, 48);
     }
 
-    // Main sunlit cedar deck platform
     const deckTop = 514;
     const deckGrad = ctx.createLinearGradient(0, deckTop, 0, H);
     deckGrad.addColorStop(0, '#c8a57a');
@@ -219,7 +236,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.roundRect(42, deckTop, W - 84, H - deckTop + 30, [22, 22, 0, 0]);
     ctx.fill();
 
-    // Horizontal deck plank lines
     ctx.strokeStyle = 'rgba(72, 46, 26, 0.22)';
     ctx.lineWidth = 1.5;
     for (let y = deckTop + 26; y < H; y += 34) {
@@ -229,15 +245,14 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.stroke();
     }
 
-    // Soft cast shadow from balcony lip
     ctx.fillStyle = 'rgba(255, 240, 210, 0.22)';
     ctx.fillRect(60, deckTop, W - 120, 4);
 
-    // Raked gravel stone alcove (Zen garden tray across the right/center)
+    // Raked gravel Zen tray
     ctx.save();
     ctx.fillStyle = '#8f897b';
     ctx.beginPath();
-    ctx.roundRect(390, 502, 745, 76, 16);
+    ctx.roundRect(390, 502, 755, 76, 16);
     ctx.fill();
 
     const gravelGrad = ctx.createLinearGradient(0, 508, 0, 570);
@@ -245,16 +260,15 @@ window.BonsaiGame = window.BonsaiGame || {};
     gravelGrad.addColorStop(1, '#cfc8b8');
     ctx.fillStyle = gravelGrad;
     ctx.beginPath();
-    ctx.roundRect(402, 508, 721, 62, 12);
+    ctx.roundRect(402, 508, 731, 62, 12);
     ctx.fill();
 
-    // Subtle raked sand waves
     ctx.strokeStyle = 'rgba(130, 122, 106, 0.28)';
     ctx.lineWidth = 2;
     for (let row = 0; row < 4; row++) {
       const ry = 520 + row * 13;
       ctx.beginPath();
-      for (let x = 414; x <= 1110; x += 18) {
+      for (let x = 414; x <= 1120; x += 18) {
         const wave = Math.sin(x * 0.028 + row * 0.45) * 2.2;
         if (x === 414) ctx.moveTo(x, ry + wave);
         else ctx.lineTo(x, ry + wave);
@@ -263,15 +277,11 @@ window.BonsaiGame = window.BonsaiGame || {};
     }
     ctx.restore();
 
-    // Stone slab under bonsai pot (left anchor)
     drawStoneBlock(ctx, 130, 504, 326, 42, 10);
-
-    // Moss cushions tucked naturally along stone edges
     drawMossPatch(ctx, 152, 504, 48, 12);
     drawMossPatch(ctx, 396, 504, 36, 10);
-    drawMossPatch(ctx, 1088, 504, 38, 11);
+    drawMossPatch(ctx, 1098, 504, 38, 11);
 
-    // Subtle morning light shaft across the bonsai terrace
     ctx.save();
     const beam = ctx.createLinearGradient(880, 0, 360, 620);
     beam.addColorStop(0, 'rgba(255, 244, 208, 0.16)');
@@ -290,13 +300,11 @@ window.BonsaiGame = window.BonsaiGame || {};
 
   function drawStoneBlock(ctx, x, y, w, h, r) {
     ctx.save();
-    // Front face
     ctx.fillStyle = C.COLORS.stoneFront;
     ctx.beginPath();
     ctx.roundRect(x, y + 6, w, h, r);
     ctx.fill();
 
-    // Top sunlit surface
     const g = ctx.createLinearGradient(x, y, x, y + 18);
     g.addColorStop(0, '#e2dccf');
     g.addColorStop(1, C.COLORS.stoneTop);
@@ -305,7 +313,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.roundRect(x, y, w, h * 0.52, r);
     ctx.fill();
 
-    // Subtle bevel
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -330,64 +337,91 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 3. RECESSED COPPER CIRCUIT TRACE (Latch -> Stone Lantern)
+   * 3. RECESSED COPPER CIRCUIT TRACES (Support 1 or 2 Sequential Circuits)
    * ===================================================================== */
-  function drawCopperCircuitTrace(ctx, latch, state, time) {
-    const startX = latch.center.x + 12;
-    const startY = 502;
-    const endX = C.LANTERN_POS.x;
-    const endY = 482;
+  function drawCopperCircuitTraces(ctx, phase, targetGeos, state, time) {
+    if (phase.id === 1) {
+      const t0 = targetGeos[0];
+      const energized = Boolean(state.activated[0]);
+      const prog = energized ? 1 : state.latchHoldProgress;
+      drawTracePath(ctx, [
+        { x: t0.center.x + 12, y: 504 },
+        { x: t0.center.x + 12, y: 540 },
+        { x: phase.lanternMainPos.x, y: 540 },
+        { x: phase.lanternMainPos.x, y: 482 },
+      ], energized, prog, time);
+      return;
+    }
 
-    const points = [
-      { x: startX, y: startY + 2 },
-      { x: startX, y: 540 },
-      { x: startX + 34, y: 540 },
-      { x: endX - 38, y: 540 },
-      { x: endX, y: 540 },
-      { x: endX, y: endY },
-    ];
+    // Phase 2: Trace 1 (Latch ① -> Side Lantern) + Interlock branch toward Latch ②
+    const t1 = targetGeos[0];
+    const t2 = targetGeos[1];
+    const a1 = Boolean(state.activated[0]);
+    const a2 = Boolean(state.activated[1]);
+    const activeIdx = P.getActiveTargetIndex(phase, state.activated);
 
+    // Lower copper trace: Latch ① -> Side Lantern
+    drawTracePath(ctx, [
+      { x: t1.center.x + 12, y: 504 },
+      { x: t1.center.x + 12, y: 530 },
+      { x: C.SIDE_LANTERN_POS.x, y: 530 },
+      { x: C.SIDE_LANTERN_POS.x, y: 486 },
+    ], a1, activeIdx === 0 ? state.latchHoldProgress : 0, time);
+
+    // Upper copper trace: Latch ② -> Main tall lantern
+    drawTracePath(ctx, [
+      { x: t2.center.x + 12, y: 504 },
+      { x: t2.center.x + 12, y: 552 },
+      { x: phase.lanternMainPos.x, y: 552 },
+      { x: phase.lanternMainPos.x, y: 482 },
+    ], a2, activeIdx === 1 ? state.latchHoldProgress : 0, time);
+
+    // Subtle interlock copper jumper connecting Latch ① pedestal left to Latch ② pedestal
+    drawTracePath(ctx, [
+      { x: t1.center.x + 12, y: 530 },
+      { x: t2.center.x + 12, y: 530 },
+      { x: t2.center.x + 12, y: 504 },
+    ], a1, activeIdx === 0 ? state.latchHoldProgress * 0.8 : 0, time);
+  }
+
+  function drawTracePath(ctx, points, energized, progress, time) {
     ctx.save();
-    // Recessed stone groove
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+
     ctx.strokeStyle = '#6f6b61';
-    ctx.lineWidth = 11;
+    ctx.lineWidth = 10;
     strokePolyline(ctx, points);
 
-    // Base copper wire
-    const traceColor = state.latched
+    ctx.strokeStyle = energized
       ? C.COLORS.traceActive
-      : lerpColor(C.COLORS.traceCold, '#b89455', state.latchHoldProgress * 0.7);
-    ctx.strokeStyle = traceColor;
-    ctx.lineWidth = 5;
+      : lerpColor(C.COLORS.traceCold, '#b89455', progress * 0.7);
+    ctx.lineWidth = 4.5;
     strokePolyline(ctx, points);
 
-    // Illuminated energy pulse along the circuit after latching!
-    if (state.latched || state.latchHoldProgress > 0.1) {
-      const glowAlpha = state.latched ? 0.85 : state.latchHoldProgress * 0.55;
+    if (energized || progress > 0.1) {
+      const glowAlpha = energized ? 0.85 : progress * 0.55;
       ctx.strokeStyle = `rgba(255, 222, 118, ${glowAlpha})`;
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 8.5;
       ctx.shadowColor = '#ffcb52';
-      ctx.shadowBlur = state.latched ? 14 : 6;
+      ctx.shadowBlur = energized ? 13 : 6;
       strokePolyline(ctx, points);
 
-      if (state.latched) {
+      if (energized) {
         ctx.shadowBlur = 0;
         ctx.strokeStyle = '#fff5cf';
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([14, 22]);
-        ctx.lineDashOffset = -time * 95;
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([12, 20]);
+        ctx.lineDashOffset = -time * 92;
         strokePolyline(ctx, points);
         ctx.setLineDash([]);
       }
     }
 
-    // Small brass node rivets at trace elbows
     for (let i = 1; i < points.length - 1; i++) {
-      ctx.fillStyle = state.latched ? '#ffe082' : '#9aa19c';
+      ctx.fillStyle = energized ? '#ffe082' : '#9aa19c';
       ctx.beginPath();
-      ctx.arc(points[i].x, points[i].y, 4.5, 0, Math.PI * 2);
+      ctx.arc(points[i].x, points[i].y, 4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -396,25 +430,81 @@ window.BonsaiGame = window.BonsaiGame || {};
   function strokePolyline(ctx, pts) {
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) {
-      ctx.lineTo(pts[i].x, pts[i].y);
-    }
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
     ctx.stroke();
   }
 
   /* =====================================================================
-   * 4. STONE LANTERN (TŌRŌ) — Awakens when Circuit Latch closes
+   * 4. STONE LANTERNS — Side (Phase 2 ①) & Main Tall (Phase 1 / Phase 2 ②)
    * ===================================================================== */
-  function drawStoneLantern(ctx, state, time) {
-    const cx = C.LANTERN_POS.x;
+  function drawSideLantern(ctx, glow, time) {
+    const cx = C.SIDE_LANTERN_POS.x;
     const baseY = 508;
-    const glow = state.lanternGlow;
+    const boxY = baseY - 96;
+    const boxH = 44;
 
     ctx.save();
-    // Base pedestal
+    // Low mossy yukimi-style base
+    drawStoneBlock(ctx, cx - 32, baseY - 18, 64, 22, 6);
+    ctx.fillStyle = '#999489';
+    ctx.fillRect(cx - 14, baseY - 52, 28, 36);
+    drawStoneBlock(ctx, cx - 28, baseY - 58, 56, 12, 4);
+
+    // Firebox
+    ctx.fillStyle = '#5c5950';
+    ctx.beginPath();
+    ctx.roundRect(cx - 24, boxY, 48, boxH, 4);
+    ctx.fill();
+
+    const flicker = glow > 0 ? 0.94 + Math.sin(time * 5.6) * 0.04 : 1;
+    const wg = ctx.createRadialGradient(cx, boxY + boxH / 2, 3, cx, boxY + boxH / 2, 24);
+    if (glow > 0.02) {
+      wg.addColorStop(0, `rgba(255, 248, 210, ${Math.min(1, glow * 1.1 * flicker)})`);
+      wg.addColorStop(0.6, `rgba(255, 198, 92, ${Math.min(1, glow * 0.92 * flicker)})`);
+      wg.addColorStop(1, `rgba(176, 130, 74, ${0.4 + glow * 0.4})`);
+    } else {
+      wg.addColorStop(0, '#c8c4b7');
+      wg.addColorStop(1, '#8c8a7e');
+    }
+    ctx.fillStyle = wg;
+    ctx.beginPath();
+    ctx.roundRect(cx - 15, boxY + 7, 30, boxH - 14, 3);
+    ctx.fill();
+
+    if (glow > 0.02) {
+      const aura = ctx.createRadialGradient(cx, boxY + boxH / 2, 6, cx, boxY + boxH / 2, 82);
+      aura.addColorStop(0, `rgba(255, 224, 138, ${0.4 * glow * flicker})`);
+      aura.addColorStop(1, 'rgba(255, 194, 92, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(cx, boxY + boxH / 2, 82, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wide low umbrella roof
+    ctx.fillStyle = '#a49f92';
+    ctx.beginPath();
+    ctx.moveTo(cx - 44, boxY + 4);
+    ctx.quadraticCurveTo(cx, boxY - 24, cx + 44, boxY + 4);
+    ctx.quadraticCurveTo(cx, boxY + 9, cx - 44, boxY + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Small numeral badge etched gently beneath lantern
+    ctx.fillStyle = glow > 0.2 ? '#9e6210' : 'rgba(72, 78, 72, 0.55)';
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('①', cx, baseY - 26);
+
+    ctx.restore();
+  }
+
+  function drawStoneLantern(ctx, cx, glow, time) {
+    const baseY = 508;
+
+    ctx.save();
     drawStoneBlock(ctx, cx - 50, baseY - 22, 100, 26, 6);
 
-    // Column shaft
     const colG = ctx.createLinearGradient(cx - 24, 0, cx + 24, 0);
     colG.addColorStop(0, '#8d897e');
     colG.addColorStop(0.45, '#ccc6b8');
@@ -428,10 +518,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.closePath();
     ctx.fill();
 
-    // Middle platform (chūdai)
     drawStoneBlock(ctx, cx - 42, baseY - 140, 84, 20, 6);
 
-    // Firebox window (hibukuro)
     const boxY = baseY - 196;
     const boxH = 56;
     ctx.fillStyle = '#5e5b52';
@@ -439,7 +527,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.roundRect(cx - 32, boxY, 64, boxH, 4);
     ctx.fill();
 
-    // Warm paper shōji glow inside lantern
     const flicker = glow > 0 ? 0.94 + Math.sin(time * 5.2) * 0.04 + Math.sin(time * 11.7) * 0.02 : 1;
     const winGrad = ctx.createRadialGradient(cx, boxY + boxH / 2, 4, cx, boxY + boxH / 2, 34);
     if (glow > 0.02) {
@@ -455,7 +542,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.roundRect(cx - 22, boxY + 8, 44, boxH - 16, 3);
     ctx.fill();
 
-    // Subtle wooden window lattice bars
     ctx.strokeStyle = glow > 0.2 ? 'rgba(92, 64, 34, 0.7)' : 'rgba(72, 70, 62, 0.55)';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -465,7 +551,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.lineTo(cx + 22, boxY + boxH / 2);
     ctx.stroke();
 
-    // Outer lantern halo when illuminated
     if (glow > 0.01) {
       const aura = ctx.createRadialGradient(cx, boxY + boxH / 2, 10, cx, boxY + boxH / 2, 135);
       aura.addColorStop(0, `rgba(255, 224, 138, ${0.48 * glow * flicker})`);
@@ -477,7 +562,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.fill();
     }
 
-    // Curved stone pagoda roof (kasa)
     ctx.fillStyle = '#a9a496';
     ctx.beginPath();
     ctx.moveTo(cx - 66, boxY + 4);
@@ -487,7 +571,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.closePath();
     ctx.fill();
 
-    // Roof highlight
     ctx.strokeStyle = 'rgba(255, 250, 236, 0.45)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -495,7 +578,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.quadraticCurveTo(cx, boxY - 32, cx + 46, boxY - 6);
     ctx.stroke();
 
-    // Jewel finial (hōju)
     ctx.fillStyle = '#b9b3a4';
     ctx.beginPath();
     ctx.arc(cx, boxY - 42, 10, 0, Math.PI * 2);
@@ -507,7 +589,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.closePath();
     ctx.fill();
 
-    // Subtle lantern status moss
     drawMossPatch(ctx, cx - 32, boxY - 12, 18, 5);
     ctx.restore();
   }
@@ -521,47 +602,39 @@ window.BonsaiGame = window.BonsaiGame || {};
     const sway = Math.sin(time * 0.95) * 3.2;
 
     ctx.save();
-    // Soft shadow under pot
     ctx.fillStyle = 'rgba(54, 42, 28, 0.25)';
     ctx.beginPath();
     ctx.ellipse(potX, 507, 128, 12, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tree trunk & graceful boughs (drawn behind pot rim)
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    // Primary winding trunk
-    const trunkPts = [
+    drawOrganicBranch(ctx, [
       { x: 280, y: 448, w: 32 },
       { x: 256, y: 392, w: 26 },
       { x: 274, y: 332, w: 21 },
       { x: 236, y: 272, w: 16 },
       { x: 248 + sway * 0.6, y: 212, w: 11 },
-    ];
-    drawOrganicBranch(ctx, trunkPts, C.COLORS.trunkDark, C.COLORS.trunkMid);
+    ], C.COLORS.trunkDark, C.COLORS.trunkMid);
 
-    // Secondary rightward sculptural branch
     drawOrganicBranch(ctx, [
       { x: 270, y: 340, w: 16 },
       { x: 328, y: 318, w: 12 },
       { x: 376 + sway * 0.7, y: 292, w: 8 },
     ], C.COLORS.trunkDark, C.COLORS.trunkMid);
 
-    // Left sweeping branch
     drawOrganicBranch(ctx, [
       { x: 260, y: 368, w: 15 },
       { x: 196, y: 340, w: 11 },
       { x: 148 + sway * 0.75, y: 324, w: 7 },
     ], C.COLORS.trunkDark, C.COLORS.trunkMid);
 
-    // Subtle upper twig
     drawOrganicBranch(ctx, [
       { x: 242, y: 268, w: 10 },
       { x: 306 + sway * 0.8, y: 238, w: 6 },
     ], C.COLORS.trunkDark, C.COLORS.trunkMid);
 
-    // Layered sunlit bonsai foliage clouds
     const pads = [
       { x: 156 + sway * 0.8, y: 304, rx: 56, ry: 24, n: 1 },
       { x: 242 + sway * 0.9, y: 186, rx: 68, ry: 28, n: 2 },
@@ -569,11 +642,8 @@ window.BonsaiGame = window.BonsaiGame || {};
       { x: 382 + sway * 0.75, y: 278, rx: 58, ry: 24, n: 4 },
       { x: 215 + sway * 0.7, y: 264, rx: 46, ry: 20, n: 5 },
     ];
-    for (let i = 0; i < pads.length; i++) {
-      drawFoliageCloud(ctx, pads[i], lanternGlow);
-    }
+    for (let i = 0; i < pads.length; i++) drawFoliageCloud(ctx, pads[i], lanternGlow);
 
-    // Tiny delicate blossom buds on the bonsai (glow softly when lantern awakens!)
     const blossoms = [
       { x: 170 + sway * 0.8, y: 294 },
       { x: 228 + sway * 0.9, y: 176 },
@@ -595,7 +665,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       }
     }
 
-    // Glazed moss mound sitting inside the pot
     ctx.fillStyle = C.COLORS.mossDark;
     ctx.beginPath();
     ctx.ellipse(potX, potTopY + 3, 118, 14, 0, Math.PI, Math.PI * 2);
@@ -605,14 +674,12 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.ellipse(potX - 18, potTopY + 2, 76, 11, 0, Math.PI, Math.PI * 2);
     ctx.fill();
 
-    // Small decorative feet of the bonsai pot
     ctx.fillStyle = C.COLORS.potDark;
     ctx.beginPath();
     ctx.roundRect(potX - 96, 492, 34, 14, 4);
     ctx.roundRect(potX + 62, 492, 34, 14, 4);
     ctx.fill();
 
-    // Main sculpted celadon pot body
     const potGrad = ctx.createLinearGradient(potX - 125, potTopY, potX + 125, 496);
     potGrad.addColorStop(0, C.COLORS.potLight);
     potGrad.addColorStop(0.35, C.COLORS.potGlaze);
@@ -627,7 +694,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.closePath();
     ctx.fill();
 
-    // Ceramic glazed lip rim
     ctx.fillStyle = C.COLORS.potLight;
     ctx.beginPath();
     ctx.roundRect(potX - 134, potTopY - 8, 268, 14, 6);
@@ -635,7 +701,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.fillRect(potX - 118, potTopY - 5, 115, 3);
 
-    // Subtle brass inlaid crest on pot front
     ctx.strokeStyle = 'rgba(218, 182, 112, 0.45)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -666,7 +731,6 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   function drawFoliageCloud(ctx, pad, lanternGlow) {
-    // Deep shadow underside
     ctx.fillStyle = C.COLORS.foliageDeep;
     for (let i = -3; i <= 3; i++) {
       const ox = i * pad.rx * 0.22;
@@ -675,7 +739,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.ellipse(pad.x + ox, pad.y + oy, pad.rx * 0.34, pad.ry * 0.62, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Mid canopy
     ctx.fillStyle = C.COLORS.foliageMid;
     for (let i = -3; i <= 3; i++) {
       const ox = i * pad.rx * 0.21;
@@ -684,7 +747,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.ellipse(pad.x + ox, pad.y + oy, pad.rx * 0.32, pad.ry * 0.58, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Sunlit crown highlights (slightly warmer gold when lantern lights!)
     ctx.fillStyle = lerpColor(C.COLORS.foliageTip, '#d4cf7a', lanternGlow * 0.45);
     for (let i = -2; i <= 2; i++) {
       const ox = i * pad.rx * 0.24;
@@ -696,15 +758,13 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 6. CERAMIC THERMAL BRAZIER (Diegetic Heat Source!)
+   * 6. CERAMIC THERMAL BRAZIER
    * ===================================================================== */
-  function drawThermalBrazier(ctx, heat, temp, time) {
+  function drawThermalBrazier(ctx, heat, isOver, time) {
     const bx = C.BRAZIER_POS.x;
     const by = C.BRAZIER_POS.y;
-    const isOver = temp > C.T_HIGH;
 
     ctx.save();
-    // Radiant heat cone rising onto the strip bottom brass layer
     if (heat > 0.05) {
       const coneH = 75 + heat * 65;
       const glowG = ctx.createLinearGradient(bx, by - 12, bx + 40, by - coneH);
@@ -721,13 +781,11 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.fill();
     }
 
-    // Ceramic dish base
     ctx.fillStyle = '#5c4b42';
     ctx.beginPath();
     ctx.ellipse(bx, by, 44, 15, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing thermal coil ring inside dish
     const pulse = 0.85 + Math.sin(time * (4 + heat * 8)) * 0.15;
     const coilCol = heat < 0.08
       ? '#4a3f3a'
@@ -745,7 +803,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Brass rim & small vents
     ctx.strokeStyle = '#c8964e';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -756,12 +813,12 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 7. THEORETICAL CURVATURE ARC GUIDE & TARGET WINDOW
+   * 7. THEORETICAL CURVATURE ARC GUIDE & TARGET SEGMENTS
    * ===================================================================== */
-  function drawArcGuide(ctx, latch, state, zone, time) {
+  function drawArcGuide(ctx, phase, targetGeos, activeIdx, state, zone) {
     ctx.save();
 
-    // Subtle full swept trajectory curve (T_MIN -> T_MAX)
+    // Full swept trajectory curve (T_MIN -> T_MAX)
     ctx.strokeStyle = 'rgba(72, 92, 86, 0.24)';
     ctx.lineWidth = 2;
     ctx.setLineDash([5, 7]);
@@ -774,87 +831,79 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Highlighted AMBER THRESHOLD ARC SEGMENT (68°C -> 78°C)
-    const activeWindow = zone === 'threshold' || state.latched;
-    ctx.strokeStyle = activeWindow ? '#f2ab35' : 'rgba(218, 152, 52, 0.65)';
-    ctx.lineWidth = activeWindow ? 12 : 9;
-    ctx.lineCap = 'round';
-    if (activeWindow) {
-      ctx.shadowColor = '#ffc857';
-      ctx.shadowBlur = 12;
-    }
-    ctx.beginPath();
-    for (let t = C.T_LOW; t <= C.T_HIGH; t += 0.5) {
-      const p = P.tipAtTemp(t);
-      if (t === C.T_LOW) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    }
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    // Highlight each target's threshold arc band
+    for (let i = 0; i < targetGeos.length; i++) {
+      const tg = targetGeos[i];
+      const def = tg.def;
+      const done = Boolean(state.activated[i]);
+      const isCurrent = i === activeIdx;
+      const lit = done || (isCurrent && zone === 'threshold');
 
-    // Minimal crisp tick marks every 15°C along the arc
-    const ticks = [20, 40, 60, 68, 73, 78, 95, 115];
-    for (let i = 0; i < ticks.length; i++) {
-      const t = ticks[i];
+      if (done) {
+        ctx.strokeStyle = '#6da65f';
+        ctx.lineWidth = 9;
+      } else if (isCurrent) {
+        ctx.strokeStyle = lit ? '#f2ab35' : 'rgba(218, 152, 52, 0.7)';
+        ctx.lineWidth = lit ? 12 : 9.5;
+        if (lit) {
+          ctx.shadowColor = '#ffc857';
+          ctx.shadowBlur = 12;
+        }
+      } else {
+        // Locked future target in sequence
+        ctx.strokeStyle = 'rgba(130, 120, 102, 0.34)';
+        ctx.lineWidth = 7;
+      }
+
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let t = def.low; t <= def.high; t += 0.5) {
+        const p = P.tipAtTemp(t);
+        if (t === def.low) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Dedicated clean target range caption
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = done ? '#3f6e34' : isCurrent ? '#8c5611' : 'rgba(92, 86, 76, 0.55)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const bx = tg.center.x + def.bannerOffset.x;
+      const by = tg.center.y + def.bannerOffset.y;
+      ctx.fillText(def.bannerText, bx, by);
+    }
+
+    // Minimal endpoint labels
+    [20, 115].forEach((t) => {
       const p = P.tipAtTemp(t);
-      const isBand = t === C.T_LOW || t === C.T_HIGH || t === C.T_CENTER;
       const dx = p.x - C.STRIP_ANCHOR.x;
       const dy = p.y - C.STRIP_ANCHOR.y;
       const len = Math.hypot(dx, dy) || 1;
-      const rx = dx / len;
-      const ry = dy / len;
-
-      ctx.strokeStyle = isBand ? 'rgba(186, 114, 24, 0.8)' : 'rgba(72, 92, 86, 0.35)';
-      ctx.lineWidth = t === C.T_CENTER ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(p.x + rx * 6, p.y + ry * 6);
-      ctx.lineTo(p.x + rx * (isBand ? 18 : 12), p.y + ry * (isBand ? 18 : 12));
-      ctx.stroke();
-
-      if (t === 20 || t === 115) {
-        ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
-        ctx.fillStyle = 'rgba(70, 82, 78, 0.72)';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`${t}°C`, p.x + rx * 24, p.y + ry * 24);
-      }
-    }
-
-    // Dedicated clean target badge directly above the Circuit Latch housing
-    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#8c5611';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('TARGET 68–78°C', latch.center.x + 12, latch.center.y - 46);
-
-    // Small temperature readout pill floating near the lower-left bend area for COOL/OVERBENT clarity
-    if (!state.latched && zone === 'overbent') {
-      const p = P.tipAtTemp(C.T_MAX - 8);
-      const pulse = 0.7 + Math.sin(time * 7) * 0.25;
-      ctx.fillStyle = `rgba(214, 72, 36, ${pulse})`;
-      ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('TOO HOT — COOL DOWN', p.x - 16, p.y - 26);
-    }
+      ctx.font = '500 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(70, 82, 78, 0.68)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${t}°C`, p.x + (dx / len) * 20, p.y + (dy / len) * 20);
+    });
 
     ctx.restore();
   }
 
   /* =====================================================================
-   * 8. BRASS STRIP ANCHOR PEDESTAL (Mounted on edge of Bonsai stone)
+   * 8. BRASS STRIP ANCHOR PEDESTAL
    * ===================================================================== */
   function drawStripAnchorPedestal(ctx, heat) {
     const ax = C.STRIP_ANCHOR.x;
     const ay = C.STRIP_ANCHOR.y;
 
     ctx.save();
-    // Base column
     ctx.fillStyle = '#3d4c4b';
     ctx.beginPath();
     ctx.roundRect(ax - 38, ay + 12, 48, 52, 6);
     ctx.fill();
 
-    // Brass clamp block holding the root of the bimetallic strip
     const g = ctx.createLinearGradient(ax - 44, ay - 22, ax + 10, ay + 24);
     g.addColorStop(0, '#e3b56a');
     g.addColorStop(0.5, '#b8823c');
@@ -864,11 +913,9 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.roundRect(ax - 44, ay - 24, 54, 48, 8);
     ctx.fill();
 
-    // Ceramic thermal insulator collar
     ctx.fillStyle = '#ece6d8';
     ctx.fillRect(ax - 46, ay + 18, 58, 7);
 
-    // Clamp bolts
     const boltCoords = [
       { x: ax - 28, y: ay - 11 },
       { x: ax - 28, y: ay + 10 },
@@ -887,7 +934,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.fill();
     }
 
-    // Subtle tiny embedded warmth LED
     ctx.fillStyle = heat > 0.08 ? lerpColor('#f2a944', '#ff542e', Math.max(0, heat - 0.55) * 2) : '#5b6966';
     ctx.beginPath();
     ctx.arc(ax - 17, ay + 40, 5, 0, Math.PI * 2);
@@ -897,23 +943,108 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 9. HERO DUAL-LAYER BIMETALLIC THERMAL STRIP
-   *    Bottom/Outer: Brass (high α, expands more -> glows warm)
-   *    Top/Inner:    Invar Steel (low α, minimal expansion)
+   * 9. SIMPLE AMBER BARRIERS (Interlock Gate ①→② & Upper Terrace Guard)
+   * ===================================================================== */
+  function drawAmberBarrier(ctx, geo, openAmt, state, time, frontPass) {
+    const def = geo.def;
+    const isInterlock = def.kind === 'interlock';
+    const isBumping = state.bumpedBarrierId === def.id && state.barrierBumpPulse > 0.02;
+    const bump = isBumping ? state.barrierBumpPulse : 0;
+    const alpha = Math.max(0, 1 - openAmt);
+
+    ctx.save();
+    ctx.translate(geo.pos.x, geo.pos.y);
+    ctx.rotate(geo.angle);
+    // Retract gently outward/upward as it opens
+    ctx.translate(openAmt * 28, 0);
+    ctx.globalAlpha = alpha;
+
+    const barLen = isInterlock ? 86 : 64;
+    const barThick = isInterlock ? 16 : 12;
+
+    if (!frontPass) {
+      // Back warm ambient aura + bronze mounting pylons
+      const glowR = isInterlock ? 42 + bump * 24 : 30 + bump * 16;
+      const ag = ctx.createRadialGradient(0, 0, 4, 0, 0, glowR);
+      ag.addColorStop(0, `rgba(255, 184, 62, ${0.34 + bump * 0.4})`);
+      ag.addColorStop(1, 'rgba(255, 166, 40, 0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.arc(0, 0, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Small bronze end caps framing the amber slab
+      ctx.fillStyle = '#5c4324';
+      ctx.beginPath();
+      ctx.roundRect(-barLen * 0.5 - 6, -barThick * 0.5 - 3, 10, barThick + 6, 4);
+      ctx.roundRect(barLen * 0.5 - 4, -barThick * 0.5 - 3, 10, barThick + 6, 4);
+      ctx.fill();
+    } else {
+      // Translucent sculpted amber crystal barrier slab
+      const pulse = 0.85 + Math.sin(time * (isInterlock ? 3.8 : 2.2)) * 0.15;
+      const grad = ctx.createLinearGradient(0, -barThick * 0.5, 0, barThick * 0.5);
+      grad.addColorStop(0, `rgba(255, 224, 128, ${0.72 + bump * 0.25})`);
+      grad.addColorStop(0.5, `rgba(240, 152, 34, ${0.84 * pulse})`);
+      grad.addColorStop(1, `rgba(186, 98, 12, ${0.78})`);
+
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = bump > 0.1 ? '#fff1b8' : '#b86210';
+      ctx.lineWidth = bump > 0.1 ? 2.6 : 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-barLen * 0.5, -barThick * 0.5, barLen, barThick, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clean diagonal crystal sheen stripes
+      ctx.strokeStyle = 'rgba(255, 246, 206, 0.55)';
+      ctx.lineWidth = 2;
+      for (let sx = -barLen * 0.34; sx <= barLen * 0.34; sx += 18) {
+        ctx.beginPath();
+        ctx.moveTo(sx - 4, barThick * 0.34);
+        ctx.lineTo(sx + 4, -barThick * 0.34);
+        ctx.stroke();
+      }
+
+      // Unrotated crisp label pill for quick sequential reading
+      ctx.rotate(-geo.angle);
+      const lx = isInterlock ? -52 : -22;
+      const ly = isInterlock ? -18 : -24;
+      ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      const txt = isInterlock ? '① FIRST' : 'MAX';
+      const tw = ctx.measureText(txt).width + 12;
+
+      ctx.fillStyle = bump > 0.1 ? 'rgba(255, 232, 168, 0.96)' : 'rgba(252, 244, 224, 0.9)';
+      ctx.strokeStyle = bump > 0.1 ? '#d96910' : 'rgba(186, 108, 18, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(lx - tw * 0.5, ly - 10, tw, 20, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#8a4306';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, lx, ly + 0.5);
+    }
+
+    ctx.restore();
+  }
+
+  /* =====================================================================
+   * 10. HERO DUAL-LAYER BIMETALLIC THERMAL STRIP
    * ===================================================================== */
   function drawBimetallicStrip(ctx, geo, heat, zone, state, time) {
     const pts = geo.points;
     const halfT = C.STRIP_THICKNESS * 0.5;
-    const isOver = state.displayTemp > C.T_HIGH;
+    const isOver = zone === 'overbent';
     const inThreshold = zone === 'threshold';
 
     ctx.save();
 
-    // Soft cast ambient glow behind warm strip
-    if (heat > 0.25 || state.latched) {
+    if (heat > 0.25 || state.allLatched) {
       ctx.strokeStyle = isOver
         ? `rgba(255, 102, 52, ${0.26 * heat})`
-        : inThreshold || state.latched
+        : inThreshold || state.allLatched
           ? 'rgba(255, 212, 104, 0.34)'
           : `rgba(255, 188, 88, ${0.22 * heat})`;
       ctx.lineWidth = C.STRIP_THICKNESS + 16;
@@ -924,7 +1055,6 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.stroke();
     }
 
-    // 1. Soft drop shadow underneath strip for tactile terrace depth
     ctx.strokeStyle = 'rgba(42, 34, 24, 0.16)';
     ctx.lineWidth = C.STRIP_THICKNESS + 2;
     ctx.lineCap = 'butt';
@@ -933,17 +1063,15 @@ window.BonsaiGame = window.BonsaiGame || {};
     for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y + 10);
     ctx.stroke();
 
-    // 2. BOTTOM / OUTER LAYER — High-expansion BRASS / COPPER
     const brassColor = isOver
-      ? lerpColor(C.COLORS.brassWarm, '#ff5b2e', Math.min(1, (state.displayTemp - C.T_HIGH) / 32))
+      ? lerpColor(C.COLORS.brassWarm, '#ff5b2e', Math.min(1, Math.max(0, (state.displayTemp - 75) / 40)))
       : lerpColor(C.COLORS.brassCold, C.COLORS.brassWarm, heat);
 
     ctx.fillStyle = brassColor;
     ctx.beginPath();
     for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      if (i === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
+      if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+      else ctx.lineTo(pts[i].x, pts[i].y);
     }
     for (let i = pts.length - 1; i >= 0; i--) {
       const p = pts[i];
@@ -952,7 +1080,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.closePath();
     ctx.fill();
 
-    // Brass specular edge along outer face
     ctx.strokeStyle = isOver ? 'rgba(255, 224, 180, 0.65)' : 'rgba(255, 232, 168, 0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -965,7 +1092,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     }
     ctx.stroke();
 
-    // 3. TOP / INNER LAYER — Low-expansion INVAR STEEL
     const invarColor = lerpColor(C.COLORS.invarCold, '#879aa8', 0.35 + heat * 0.15);
     ctx.fillStyle = invarColor;
     ctx.beginPath();
@@ -977,13 +1103,11 @@ window.BonsaiGame = window.BonsaiGame || {};
       else ctx.lineTo(ix, iy);
     }
     for (let i = pts.length - 1; i >= 0; i--) {
-      const p = pts[i];
-      ctx.lineTo(p.x, p.y);
+      ctx.lineTo(pts[i].x, pts[i].y);
     }
     ctx.closePath();
     ctx.fill();
 
-    // Invar cool sheen highlight
     ctx.strokeStyle = 'rgba(232, 242, 248, 0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -996,7 +1120,6 @@ window.BonsaiGame = window.BonsaiGame || {};
     }
     ctx.stroke();
 
-    // 4. Micro bond seam line & rivets showing the two fused metals
     ctx.strokeStyle = 'rgba(42, 34, 28, 0.55)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -1007,20 +1130,17 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.stroke();
 
     for (let i = 4; i < pts.length - 2; i += 6) {
-      const p = pts[i];
       ctx.fillStyle = '#3b332c';
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 1.9, 0, Math.PI * 2);
+      ctx.arc(pts[i].x, pts[i].y, 1.9, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 5. Crisp beveled Copper Electrical Contact Tip
     const tip = geo.tip;
     ctx.save();
     ctx.translate(tip.x, tip.y);
     ctx.rotate(tip.angle);
 
-    // Subtle tip grab ring when hovered or dragging
     if (state.draggingStrip || state.hoveringStrip) {
       ctx.strokeStyle = 'rgba(255, 224, 130, 0.75)';
       ctx.lineWidth = 2;
@@ -1029,7 +1149,7 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.stroke();
     }
 
-    ctx.fillStyle = state.latched ? '#ffe07d' : inThreshold ? '#ffd460' : '#d97642';
+    ctx.fillStyle = state.allLatched ? '#ffe07d' : inThreshold ? '#ffd460' : '#d97642';
     ctx.strokeStyle = '#5e3418';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1037,8 +1157,7 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fill();
     ctx.stroke();
 
-    // Inner bright contact dot
-    ctx.fillStyle = state.latched || inThreshold ? '#fff9d6' : '#f2bd88';
+    ctx.fillStyle = state.allLatched || inThreshold ? '#fff9d6' : '#f2bd88';
     ctx.beginPath();
     ctx.arc(2, 0, 3.8, 0, Math.PI * 2);
     ctx.fill();
@@ -1048,49 +1167,48 @@ window.BonsaiGame = window.BonsaiGame || {};
   }
 
   /* =====================================================================
-   * 10. CIRCUIT LATCH TOWER (Pedestal behind + Spring Jaws in front)
+   * 11. CIRCUIT LATCH TOWERS (Pedestal + Spring Jaws)
    * ===================================================================== */
-  function drawCircuitLatchPedestal(ctx, latch, state, zone, time) {
-    const cx = latch.center.x + 12;
-    const cy = latch.center.y;
-    const active = state.latched || zone === 'threshold';
+  function drawCircuitLatchPedestal(ctx, tg, index, activeIdx, state, zone, time) {
+    const cx = tg.center.x + 12;
+    const cy = tg.center.y;
+    const done = Boolean(state.activated[index]);
+    const isCurrent = index === activeIdx;
+    const locked = !done && !isCurrent;
+    const readyGlow = isCurrent && zone === 'threshold';
 
     ctx.save();
-    // Standing stone & dark bronze pillar rising from the terrace to exact latch height
     ctx.fillStyle = '#3b4948';
     ctx.beginPath();
-    ctx.roundRect(cx - 10, cy + 16, 20, 502 - (cy + 16), 4);
+    ctx.roundRect(cx - 9, cy + 16, 18, 502 - (cy + 16), 4);
     ctx.fill();
 
-    // Ceramic insulator rings along pillar
     for (let ry = cy + 48; ry < 480; ry += 56) {
       ctx.fillStyle = '#dfd9cb';
       ctx.beginPath();
-      ctx.roundRect(cx - 16, ry, 32, 9, 4);
+      ctx.roundRect(cx - 15, ry, 30, 8, 4);
       ctx.fill();
       ctx.fillStyle = '#b9b2a1';
-      ctx.fillRect(cx - 15, ry + 6, 30, 3);
+      ctx.fillRect(cx - 14, ry + 5, 28, 3);
     }
 
-    // Small pedestal foot anchoring to stone terrace
-    drawStoneBlock(ctx, cx - 28, 488, 56, 22, 6);
+    drawStoneBlock(ctx, cx - 26, 488, 52, 22, 6);
 
-    // Backplate housing of the Circuit Latch cradle
-    ctx.fillStyle = C.COLORS.latchBody;
-    ctx.strokeStyle = active ? C.COLORS.latchGlow : '#6e807d';
-    ctx.lineWidth = active ? 2.5 : 1.5;
+    ctx.fillStyle = done ? '#354d38' : locked ? '#4a5251' : C.COLORS.latchBody;
+    ctx.strokeStyle = done ? '#8be076' : readyGlow ? C.COLORS.latchGlow : '#6e807d';
+    ctx.lineWidth = done || readyGlow ? 2.5 : 1.5;
     ctx.beginPath();
-    ctx.roundRect(cx - 22, cy - 30, 44, 60, 12);
+    ctx.roundRect(cx - 21, cy - 28, 42, 56, 11);
     ctx.fill();
     ctx.stroke();
 
-    // Radial hold-to-snap progress ring right around the Latch!
-    if (!state.latched && state.latchHoldProgress > 0.01) {
+    // Radial hold-to-snap progress ring on the currently active latch
+    if (isCurrent && state.latchHoldProgress > 0.01) {
       const r = 34;
       ctx.strokeStyle = 'rgba(255, 212, 102, 0.28)';
       ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.arc(latch.center.x, latch.center.y, r, 0, Math.PI * 2);
+      ctx.arc(tg.center.x, tg.center.y, r, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = '#ffd866';
@@ -1098,8 +1216,8 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.arc(
-        latch.center.x,
-        latch.center.y,
+        tg.center.x,
+        tg.center.y,
         r,
         -Math.PI / 2,
         -Math.PI / 2 + state.latchHoldProgress * Math.PI * 2
@@ -1107,36 +1225,36 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.stroke();
     }
 
-    // Subtle inviting pulse ring when strip enters the sweet spot
-    if (!state.latched && zone === 'threshold') {
-      const pr = 30 + ((time * 28) % 20);
-      const pa = Math.max(0, 1 - (pr - 30) / 20) * 0.65;
+    if (readyGlow) {
+      const pr = 29 + ((time * 28) % 20);
+      const pa = Math.max(0, 1 - (pr - 29) / 20) * 0.65;
       ctx.strokeStyle = `rgba(255, 222, 112, ${pa})`;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(latch.center.x, latch.center.y, pr, 0, Math.PI * 2);
+      ctx.arc(tg.center.x, tg.center.y, pr, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     ctx.restore();
   }
 
-  function drawCircuitLatchJaws(ctx, latch, state, zone, time) {
-    const lx = latch.center.x;
-    const ly = latch.center.y;
-    // Jaws smoothly close tightly around the copper strip tip once latched!
-    const snap = state.latchAnim; // 0 = open, 1 = locked shut
-    const jawSpread = lerp(19, 9.5, snap);
-    const active = state.latched || zone === 'threshold';
+  function drawCircuitLatchJaws(ctx, tg, index, activeIdx, state, zone, time) {
+    const lx = tg.center.x;
+    const ly = tg.center.y;
+    const done = Boolean(state.activated[index]);
+    const isCurrent = index === activeIdx;
+    const locked = !done && !isCurrent;
+    const snap = state.targetAnims[index] || 0;
+    const jawSpread = lerp(19, 10.5, snap);
+    const activeGlow = done || (isCurrent && zone === 'threshold');
 
     ctx.save();
     ctx.translate(lx, ly);
 
-    // Glow core when closed or ready
-    if (active) {
-      const r = state.latched ? 28 : 18 + Math.sin(time * 8) * 3;
+    if (activeGlow) {
+      const r = done ? 26 : 18 + Math.sin(time * 8) * 3;
       const g = ctx.createRadialGradient(0, 0, 2, 0, 0, r);
-      g.addColorStop(0, state.latched ? 'rgba(255, 245, 194, 0.92)' : 'rgba(255, 214, 102, 0.55)');
+      g.addColorStop(0, done ? 'rgba(206, 255, 178, 0.85)' : 'rgba(255, 214, 102, 0.58)');
       g.addColorStop(1, 'rgba(255, 214, 102, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -1144,9 +1262,8 @@ window.BonsaiGame = window.BonsaiGame || {};
       ctx.fill();
     }
 
-    // Upper & lower sculpted brass spring-jaw arms
     ctx.strokeStyle = '#4e351a';
-    ctx.fillStyle = state.latched ? '#f5cb66' : C.COLORS.latchBrass;
+    ctx.fillStyle = done ? '#9be07a' : locked ? '#928c7d' : C.COLORS.latchBrass;
     ctx.lineWidth = 1.6;
 
     // Upper jaw with flared receiving funnel lip
@@ -1173,33 +1290,38 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fill();
     ctx.stroke();
 
-    // Vertical latch bridge pin that drops closed on snap
-    ctx.fillStyle = state.latched ? '#ffe484' : '#73827e';
+    // Node indicator dot
+    ctx.fillStyle = done ? '#eaffdc' : locked ? '#7c7b72' : isCurrent && zone === 'threshold' ? '#ffe484' : '#73827e';
     ctx.beginPath();
-    ctx.arc(17, 0, state.latched ? 6.5 : 5, 0, Math.PI * 2);
+    ctx.arc(17, 0, done ? 6.5 : 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Crisp label badge floating cleanly beside the latch
-    ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
-    ctx.textAlign = 'left';
+    // Concise status label
+    const off = tg.def.labelOffset;
+    ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = off.align;
     ctx.textBaseline = 'middle';
-    const labelText = state.latched
-      ? 'LATCH LOCKED'
-      : zone === 'threshold'
-        ? 'HOLD / SPACE'
-        : 'CIRCUIT LATCH';
-    ctx.fillStyle = state.latched
-      ? '#945b09'
-      : zone === 'threshold'
-        ? '#9c5d00'
-        : 'rgba(56, 70, 68, 0.78)';
-    ctx.fillText(labelText, 40, -14);
+
+    let labelText = state.phaseId === 1 ? 'CIRCUIT LATCH' : `${tg.def.num} LATCH`;
+    let color = 'rgba(56, 70, 68, 0.78)';
+    if (done) {
+      labelText = state.phaseId === 1 ? 'LATCH LOCKED' : `${tg.def.num} ACTIVE ✓`;
+      color = '#3b6d31';
+    } else if (locked) {
+      labelText = `${tg.def.num} LOCKED`;
+      color = 'rgba(112, 102, 82, 0.72)';
+    } else if (zone === 'threshold') {
+      labelText = 'HOLD / SPACE';
+      color = '#9c5d00';
+    }
+    ctx.fillStyle = color;
+    ctx.fillText(labelText, off.x, off.y);
 
     ctx.restore();
   }
 
   /* =====================================================================
-   * 11. PARTICLES: HEAT WISPS, SPARKS, CELEBRATION BURSTS, PETALS
+   * 12. PARTICLES, SCIENCE OVERLAY & IN-WORLD CUE
    * ===================================================================== */
   function drawHeatWisps(ctx, wisps) {
     ctx.save();
@@ -1207,9 +1329,7 @@ window.BonsaiGame = window.BonsaiGame || {};
       const w = wisps[i];
       const u = w.life / w.maxLife;
       const alpha = Math.sin(u * Math.PI) * 0.22;
-      ctx.fillStyle = w.hot
-        ? `rgba(255, 118, 64, ${alpha})`
-        : `rgba(255, 206, 128, ${alpha})`;
+      ctx.fillStyle = w.hot ? `rgba(255, 118, 64, ${alpha})` : `rgba(255, 206, 128, ${alpha})`;
       ctx.beginPath();
       ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
       ctx.fill();
@@ -1258,40 +1378,30 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.restore();
   }
 
-  /* =====================================================================
-   * 12. OPTIONAL SCIENTIFIC CUTAWAY OVERLAY (Shows real ΔL/L expansion!)
-   * ===================================================================== */
-  function drawScienceOverlay(ctx, geo, state, latch) {
+  function drawScienceOverlay(ctx, geo, state, lastLatch) {
     const mid = geo.points[Math.floor(geo.points.length * 0.52)];
     const strain = P.strainInfo(state.displayTemp);
 
     ctx.save();
-    // Invar (top) callout
-    const ix = mid.x - mid.nx * 14;
-    const iy = mid.y - mid.ny * 14;
-    drawCalloutTag(ctx, ix, iy, ix - 46, iy - 52, `INVAR  +${strain.invarPct.toFixed(3)}%`, '#425969');
+    drawCalloutTag(ctx, mid.x - mid.nx * 14, mid.y - mid.ny * 14, mid.x - mid.nx * 14 - 46, mid.y - mid.ny * 14 - 52, `INVAR  +${strain.invarPct.toFixed(3)}%`, '#425969');
+    drawCalloutTag(ctx, mid.x + mid.nx * 14, mid.y + mid.ny * 14, mid.x + mid.nx * 14 + 42, mid.y + mid.ny * 14 + 54, `BRASS  +${strain.brassPct.toFixed(3)}%`, '#9c5a14');
 
-    // Brass (bottom) callout
-    const bx = mid.x + mid.nx * 14;
-    const by = mid.y + mid.ny * 14;
-    drawCalloutTag(ctx, bx, by, bx + 42, by + 54, `BRASS  +${strain.brassPct.toFixed(3)}%`, '#9c5a14');
-
-    // Differential strain badge
+    const bx = Math.min(1080, lastLatch.center.x + 125);
     ctx.fillStyle = 'rgba(252, 248, 240, 0.9)';
     ctx.strokeStyle = 'rgba(138, 108, 66, 0.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(latch.center.x + 115, 198, 168, 52, 10);
+    ctx.roundRect(bx, 188, 168, 52, 10);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = '#5c4d3c';
     ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText('DIFFERENTIAL STRAIN', latch.center.x + 128, 217);
+    ctx.fillText('DIFFERENTIAL STRAIN', bx + 13, 207);
     ctx.fillStyle = '#8f5212';
     ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`Δα·ΔT = +${strain.diffPct.toFixed(3)}%`, latch.center.x + 128, 236);
+    ctx.fillText(`Δα·ΔT = +${strain.diffPct.toFixed(3)}%`, bx + 13, 226);
     ctx.restore();
   }
 
@@ -1325,26 +1435,20 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fillText(text, rx + 8, y2);
   }
 
-  /* =====================================================================
-   * 13. IN-WORLD GENTLE DRAG CUE (Disappears once player interacts)
-   * ===================================================================== */
-  function drawInWorldCue(ctx, tip, latchCenter, time) {
-    const bob = Math.sin(time * 3.2) * 8;
+  function drawInWorldCue(ctx, tip, latchCenter, phaseId, time) {
+    const bob = Math.sin(time * 3.2) * 7;
     const mx = (tip.x + latchCenter.x) * 0.5 + 16;
     const my = tip.y - 36 + bob;
 
     ctx.save();
     ctx.strokeStyle = 'rgba(130, 86, 28, 0.55)';
-    ctx.fillStyle = 'rgba(255, 248, 228, 0.9)';
     ctx.lineWidth = 2;
 
-    // Gentle upward curved arrow hinting "bend upward toward latch"
     ctx.beginPath();
     ctx.moveTo(tip.x + 28, tip.y - 10);
     ctx.quadraticCurveTo(mx + 22, my + 24, latchCenter.x - 10, latchCenter.y + 34);
     ctx.stroke();
 
-    // Small arrowhead
     ctx.beginPath();
     ctx.moveTo(latchCenter.x - 10, latchCenter.y + 34);
     ctx.lineTo(latchCenter.x - 20, latchCenter.y + 38);
@@ -1353,12 +1457,11 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.fillStyle = 'rgba(130, 86, 28, 0.65)';
     ctx.fill();
 
-    // Pill label positioned cleanly inside open air just below-left of the resting strip tip
     ctx.fillStyle = 'rgba(255, 249, 234, 0.92)';
     ctx.strokeStyle = 'rgba(176, 122, 44, 0.45)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(tip.x - 196, tip.y - 54 + bob * 0.35, 166, 28, 14);
+    ctx.roundRect(tip.x - 206, tip.y - 54 + bob * 0.35, 178, 28, 14);
     ctx.fill();
     ctx.stroke();
 
@@ -1366,7 +1469,8 @@ window.BonsaiGame = window.BonsaiGame || {};
     ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Hold W / ↑ or Drag Tip ↑', tip.x - 113, tip.y - 40 + bob * 0.35);
+    const text = phaseId === 2 ? 'Warm to ① (44–54°C) First' : 'Hold W / ↑ or Drag Tip ↑';
+    ctx.fillText(text, tip.x - 117, tip.y - 40 + bob * 0.35);
     ctx.restore();
   }
 

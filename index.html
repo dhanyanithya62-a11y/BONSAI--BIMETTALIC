@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bonsai Bimetallic — Phase 1: First Bend</title>
+  <title>Bonsai Bimetallic — Phase 2: Dual Circuit</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -13,20 +13,24 @@
     <!-- Title Screen Overlay -->
     <section id="title-overlay" class="overlay">
       <div class="card title-card">
-        <p class="eyebrow">PHASE 1 · FIRST BEND</p>
+        <p class="eyebrow">BONSAI TERRACE · THERMAL PUZZLE</p>
         <h1 class="game-title">Bonsai Bimetallic</h1>
         <p class="subtitle">
-          Warm the brass-and-invar strip to curl it across the morning terrace.
-          Settle inside the amber heat threshold to snap the circuit latch and awaken the stone lantern.
+          Bend a single brass-and-invar strip across the sunlit terrace.
+          Master one latch in Phase 1, then activate two sequential circuits guarded by amber barriers in Phase 2.
         </p>
 
         <div class="feature-pills">
-          <span>1 Thermal Strip</span>
-          <span>1 Circuit Latch</span>
-          <span>No Moving Obstacles</span>
+          <span>2 Circuit Targets</span>
+          <span>2 Activations</span>
+          <span>Amber Barriers</span>
+          <span>Sequential ① → ②</span>
         </div>
 
-        <button id="start-btn" class="primary-btn" type="button">Enter Terrace</button>
+        <div class="title-actions">
+          <button id="start-p1-btn" class="secondary-btn" type="button">Phase 1 · First Bend</button>
+          <button id="start-p2-btn" class="primary-btn" type="button">Play Phase 2 · Dual Circuit</button>
+        </div>
       </div>
     </section>
 
@@ -34,11 +38,18 @@
     <div id="hud" class="hud hidden">
       <!-- Top Bar -->
       <header class="hud-top">
-        <div class="phase-chip">
-          <span class="phase-tag">PHASE 1</span>
-          <span class="phase-name">First Bend</span>
-          <span class="divider">·</span>
-          <span class="terrace-name">Bonsai Terrace</span>
+        <div class="phase-bar">
+          <div class="phase-chip">
+            <span id="hud-phase-tag" class="phase-tag">PHASE 2</span>
+            <span id="hud-phase-name" class="phase-name">Dual Circuit</span>
+            <span class="divider">·</span>
+            <span id="activation-count" class="count-pill">0 / 2</span>
+          </div>
+
+          <div class="phase-switch" aria-label="Select phase">
+            <button id="nav-p1" class="switch-btn" type="button" title="Phase 1: First Bend (1)">1</button>
+            <button id="nav-p2" class="switch-btn active" type="button" title="Phase 2: Dual Circuit (2)">2</button>
+          </div>
         </div>
 
         <div class="top-actions">
@@ -48,32 +59,32 @@
           <button id="mute-btn" class="ghost-btn" type="button" title="Toggle sound (M)">
             🔊 Sound On
           </button>
-          <button id="reset-btn" class="ghost-btn" type="button" title="Reset Phase 1 (R)">
+          <button id="reset-btn" class="ghost-btn" type="button" title="Reset phase (R)">
             ↺ Reset
           </button>
         </div>
       </header>
 
-      <!-- Compact Onboarding Guide (Left) -->
-      <aside class="steps-card" aria-label="Phase 1 goals">
-        <div id="step-bend" class="step-row">
+      <!-- Compact Dynamic Onboarding Checklist (Left) -->
+      <aside class="steps-card" aria-label="Phase goals">
+        <div id="step-1" class="step-row">
           <span class="step-dot"></span>
-          <span><strong>Warm &amp; Bend</strong> <kbd>W</kbd>/<kbd>↑</kbd> or drag tip</span>
+          <span id="step-1-text"><strong>Activate ①</strong> 44°C–54°C</span>
         </div>
-        <div id="step-zone" class="step-row">
+        <div id="step-2" class="step-row">
           <span class="step-dot"></span>
-          <span><strong>Reach Threshold</strong> 68°C–78°C</span>
+          <span id="step-2-text"><strong>Clear Amber Gate</strong> unlocks ②</span>
         </div>
-        <div id="step-latch" class="step-row">
+        <div id="step-3" class="step-row">
           <span class="step-dot"></span>
-          <span><strong>Activate Latch</strong> hold or <kbd>Space</kbd></span>
+          <span id="step-3-text"><strong>Activate ②</strong> 86°C–96°C</span>
         </div>
       </aside>
 
-      <!-- Free Observe Banner (shown only after completion -> Sandbox) -->
+      <!-- Free Observe Banner -->
       <div id="sandbox-banner" class="sandbox-banner hidden">
         <span>Free Observe Mode — experiment with thermal curvature</span>
-        <button id="unlatch-btn" class="mini-btn hidden" type="button">Unlatch</button>
+        <button id="unlatch-btn" class="mini-btn hidden" type="button">Reset Latches</button>
       </div>
 
       <!-- Bottom Thermal Control Dock -->
@@ -89,8 +100,8 @@
           </button>
 
           <div class="slider-track-wrap">
-            <!-- Visual threshold sweet-spot band on slider track (68°C–78°C out of 20°C–115°C) -->
-            <div class="threshold-band" title="Target threshold: 68°C–78°C"></div>
+            <!-- Dynamic threshold bands & amber barrier ticks populated per phase -->
+            <div id="slider-bands" class="slider-bands"></div>
             <div id="meter-fill" class="meter-fill"></div>
             <input
               id="temp-slider"
@@ -102,9 +113,8 @@
               value="20"
               aria-label="Strip temperature control"
             />
-            <div class="slider-labels">
+            <div id="slider-labels" class="slider-labels">
               <span>20°C</span>
-              <span class="target-lbl">68–78°C</span>
               <span>115°C</span>
             </div>
           </div>
@@ -115,7 +125,7 @@
         </div>
 
         <button id="latch-btn" class="latch-btn" type="button" disabled>
-          Latch (68–78°C)
+          Latch ① (44–54°C)
         </button>
 
         <div class="key-hints">
@@ -129,37 +139,35 @@
     <!-- Completion Overlay -->
     <section id="complete-overlay" class="overlay hidden">
       <div class="card complete-card">
-        <p class="eyebrow">PHASE 1 COMPLETE</p>
-        <h2 class="complete-title">The Lantern Awakens</h2>
-        <div id="complete-badge" class="rating-badge">Master Craftsman</div>
+        <p id="complete-eyebrow" class="eyebrow">PHASE 2 COMPLETE</p>
+        <h2 id="complete-title" class="complete-title">Twin Circuits Aligned</h2>
+        <div id="complete-badge" class="rating-badge">Master Sequencer</div>
 
         <div class="stats-grid">
           <div class="stat-item">
-            <span class="stat-label">Latch Temp</span>
-            <span id="stat-temp" class="stat-val">73.0°C</span>
+            <span id="stat-1-label" class="stat-label">Activations</span>
+            <span id="stat-1-val" class="stat-val">2 / 2</span>
           </div>
           <div class="stat-item">
-            <span class="stat-label">Time</span>
-            <span id="stat-time" class="stat-val">8.4s</span>
+            <span id="stat-2-label" class="stat-label">Time</span>
+            <span id="stat-2-val" class="stat-val">10.2s</span>
           </div>
           <div class="stat-item">
-            <span class="stat-label">Peak Temp</span>
-            <span id="stat-peak" class="stat-val">74.2°C</span>
+            <span id="stat-3-label" class="stat-label">Avg Error</span>
+            <span id="stat-3-val" class="stat-val">±0.8°C</span>
           </div>
           <div class="stat-item">
-            <span class="stat-label">Precision</span>
-            <span id="stat-precision" class="stat-val">±0.4°C</span>
+            <span id="stat-4-label" class="stat-label">Gate Bumps</span>
+            <span id="stat-4-val" class="stat-val">0</span>
           </div>
         </div>
 
-        <p class="lesson-note">
-          Because <strong>brass</strong> expands faster than <strong>invar</strong> when warmed,
-          the strip curls cleanly upward — turning heat into motion and motion into light.
-        </p>
+        <p id="complete-lesson" class="lesson-note"></p>
 
         <div class="complete-actions">
           <button id="sandbox-btn" class="secondary-btn" type="button">Free Observe</button>
-          <button id="replay-btn" class="primary-btn" type="button">Replay Phase 1</button>
+          <button id="replay-btn" class="secondary-btn" type="button">Replay Phase 2</button>
+          <button id="next-phase-btn" class="primary-btn hidden" type="button">Phase 2 →</button>
         </div>
       </div>
     </section>

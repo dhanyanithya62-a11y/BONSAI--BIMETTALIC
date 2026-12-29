@@ -212,8 +212,119 @@ body {
   margin-bottom: 22px;
 }
 
+.title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.phase-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.count-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--celadon-dark);
+  background: rgba(79, 119, 114, 0.14);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.phase-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--paper);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 4px 16px rgba(42, 34, 24, 0.08);
+}
+
+.switch-btn {
+  appearance: none;
+  border: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.switch-btn:hover {
+  background: rgba(79, 119, 114, 0.12);
+}
+
+.switch-btn.active {
+  background: var(--brass);
+  color: #fffaf0;
+}
+
+.slider-bands {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Threshold bands & amber barrier ticks dynamically sized per phase */
+.threshold-band {
+  position: absolute;
+  top: 3px;
+  height: 18px;
+  border-radius: 6px;
+  background: rgba(245, 184, 62, 0.34);
+  border: 2px solid rgba(206, 132, 24, 0.85);
+  transition: opacity 0.25s ease, background 0.25s ease, border-color 0.25s ease;
+}
+
+.threshold-band.locked {
+  opacity: 0.38;
+  background: rgba(150, 140, 122, 0.24);
+  border-color: rgba(120, 112, 98, 0.55);
+}
+
+.threshold-band.done {
+  background: rgba(120, 186, 102, 0.38);
+  border-color: rgba(72, 132, 56, 0.9);
+}
+
+.barrier-tick {
+  position: absolute;
+  top: 0;
+  width: 6px;
+  height: 24px;
+  transform: translateX(-50%);
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffda78, #d97614);
+  border: 1px solid #8a4306;
+  box-shadow: 0 0 8px rgba(240, 152, 34, 0.55);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.barrier-tick.guard {
+  width: 4px;
+  opacity: 0.78;
+}
+
+.barrier-tick.opened {
+  opacity: 0;
+  transform: translateX(-50%) scaleY(0.2);
+}
+
 .complete-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
 }
@@ -518,19 +629,7 @@ kbd {
   background: rgba(124, 116, 102, 0.2);
 }
 
-/* Exact threshold target band: (68-20)/95 = 50.53% to (78-20)/95 = 61.05% */
-.threshold-band {
-  position: absolute;
-  top: 3px;
-  left: 50.53%;
-  width: 10.52%;
-  height: 18px;
-  border-radius: 6px;
-  background: rgba(245, 184, 62, 0.36);
-  border: 2px solid rgba(206, 132, 24, 0.85);
-  pointer-events: none;
-  z-index: 1;
-}
+/* Dynamic target bands & amber barrier ticks are injected into .slider-bands */
 
 .meter-fill {
   position: absolute;
@@ -593,7 +692,6 @@ kbd {
 
 .slider-labels .target-lbl {
   position: absolute;
-  left: 55.8%;
   transform: translateX(-50%);
   color: #8f560e;
   font-weight: 700;
