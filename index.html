@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bonsai Bimetallic — Phase 1: First Bend</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="stage-wrap">
+    <canvas id="game-canvas" aria-label="Bonsai Terrace interactive canvas"></canvas>
+
+    <!-- Title Screen Overlay -->
+    <section id="title-overlay" class="overlay">
+      <div class="card title-card">
+        <p class="eyebrow">PHASE 1 · FIRST BEND</p>
+        <h1 class="game-title">Bonsai Bimetallic</h1>
+        <p class="subtitle">
+          Warm the brass-and-invar strip to curl it across the morning terrace.
+          Settle inside the amber heat threshold to snap the circuit latch and awaken the stone lantern.
+        </p>
+
+        <div class="feature-pills">
+          <span>1 Thermal Strip</span>
+          <span>1 Circuit Latch</span>
+          <span>No Moving Obstacles</span>
+        </div>
+
+        <button id="start-btn" class="primary-btn" type="button">Enter Terrace</button>
+      </div>
+    </section>
+
+    <!-- Minimal Translucent Gameplay HUD -->
+    <div id="hud" class="hud hidden">
+      <!-- Top Bar -->
+      <header class="hud-top">
+        <div class="phase-chip">
+          <span class="phase-tag">PHASE 1</span>
+          <span class="phase-name">First Bend</span>
+          <span class="divider">·</span>
+          <span class="terrace-name">Bonsai Terrace</span>
+        </div>
+
+        <div class="top-actions">
+          <button id="science-btn" class="ghost-btn" type="button" title="Toggle thermal expansion overlay (I)">
+            Δα View
+          </button>
+          <button id="mute-btn" class="ghost-btn" type="button" title="Toggle sound (M)">
+            🔊 Sound On
+          </button>
+          <button id="reset-btn" class="ghost-btn" type="button" title="Reset Phase 1 (R)">
+            ↺ Reset
+          </button>
+        </div>
+      </header>
+
+      <!-- Compact Onboarding Guide (Left) -->
+      <aside class="steps-card" aria-label="Phase 1 goals">
+        <div id="step-bend" class="step-row">
+          <span class="step-dot"></span>
+          <span><strong>Warm &amp; Bend</strong> <kbd>W</kbd>/<kbd>↑</kbd> or drag tip</span>
+        </div>
+        <div id="step-zone" class="step-row">
+          <span class="step-dot"></span>
+          <span><strong>Reach Threshold</strong> 68°C–78°C</span>
+        </div>
+        <div id="step-latch" class="step-row">
+          <span class="step-dot"></span>
+          <span><strong>Activate Latch</strong> hold or <kbd>Space</kbd></span>
+        </div>
+      </aside>
+
+      <!-- Free Observe Banner (shown only after completion -> Sandbox) -->
+      <div id="sandbox-banner" class="sandbox-banner hidden">
+        <span>Free Observe Mode — experiment with thermal curvature</span>
+        <button id="unlatch-btn" class="mini-btn hidden" type="button">Unlatch</button>
+      </div>
+
+      <!-- Bottom Thermal Control Dock -->
+      <footer class="control-dock" aria-label="Thermal bending controls">
+        <div class="temp-summary">
+          <div id="temp-readout" class="temp-value">20°C</div>
+          <div id="zone-badge" class="zone-badge zone-cool">Cool — Straight</div>
+        </div>
+
+        <div class="slider-group">
+          <button id="cool-btn" class="step-btn" type="button" title="Cool &amp; straighten (S / ↓)">
+            − Cool
+          </button>
+
+          <div class="slider-track-wrap">
+            <!-- Visual threshold sweet-spot band on slider track (68°C–78°C out of 20°C–115°C) -->
+            <div class="threshold-band" title="Target threshold: 68°C–78°C"></div>
+            <div id="meter-fill" class="meter-fill"></div>
+            <input
+              id="temp-slider"
+              class="temp-slider"
+              type="range"
+              min="20"
+              max="115"
+              step="0.5"
+              value="20"
+              aria-label="Strip temperature control"
+            />
+            <div class="slider-labels">
+              <span>20°C</span>
+              <span class="target-lbl">68–78°C</span>
+              <span>115°C</span>
+            </div>
+          </div>
+
+          <button id="heat-btn" class="step-btn heat" type="button" title="Heat &amp; bend (W / ↑)">
+            + Heat
+          </button>
+        </div>
+
+        <button id="latch-btn" class="latch-btn" type="button" disabled>
+          Latch (68–78°C)
+        </button>
+
+        <div class="key-hints">
+          <span><kbd>W</kbd>/<kbd>S</kbd> Bend</span>
+          <span><kbd>Shift</kbd> Fine</span>
+          <span><kbd>Space</kbd> Snap</span>
+        </div>
+      </footer>
+    </div>
+
+    <!-- Completion Overlay -->
+    <section id="complete-overlay" class="overlay hidden">
+      <div class="card complete-card">
+        <p class="eyebrow">PHASE 1 COMPLETE</p>
+        <h2 class="complete-title">The Lantern Awakens</h2>
+        <div id="complete-badge" class="rating-badge">Master Craftsman</div>
+
+        <div class="stats-grid">
+          <div class="stat-item">
+            <span class="stat-label">Latch Temp</span>
+            <span id="stat-temp" class="stat-val">73.0°C</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Time</span>
+            <span id="stat-time" class="stat-val">8.4s</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Peak Temp</span>
+            <span id="stat-peak" class="stat-val">74.2°C</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Precision</span>
+            <span id="stat-precision" class="stat-val">±0.4°C</span>
+          </div>
+        </div>
+
+        <p class="lesson-note">
+          Because <strong>brass</strong> expands faster than <strong>invar</strong> when warmed,
+          the strip curls cleanly upward — turning heat into motion and motion into light.
+        </p>
+
+        <div class="complete-actions">
+          <button id="sandbox-btn" class="secondary-btn" type="button">Free Observe</button>
+          <button id="replay-btn" class="primary-btn" type="button">Replay Phase 1</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/constants.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
